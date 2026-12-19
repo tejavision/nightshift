@@ -1,0 +1,58 @@
+# Nightshift
+
+A 2D side-view survival shooter for Android. One player, ten levels, waves of enemies, five of the levels painted by hand, a boss at the end.
+
+This is the first Play Store game from Divine Studio. It is in internal testing on Google Play, not a public release yet.
+
+It is **one self-contained HTML file** (`nightshift.html`, ~620 KB) drawn on a canvas, wrapped in a single-WebView Android app. There is no Unity, no Gradle and no Android Studio in the build path. All of the art, the map backgrounds, the sound synthesis and the game code live inside that one file; the map art is embedded as base64, so there are no loose asset files to lose.
+
+Package name `com.divinestudio.nightshift`. minSdk 24, targetSdk 36, portrait, fullscreen, zero permissions, no network calls, no analytics. Progress saves to localStorage.
+
+## Controls
+
+- Phone: left thumb moves (push up to fly), right thumb aims and fires. Pause is the chip in the top right; the pause screen has a sound toggle.
+- Laptop: A/D or arrows to move, W/Space to fly, mouse to aim, click to fire, R to reload, P or Esc to pause, Enter to start or continue.
+- Android back button pauses a live run instead of closing the app.
+
+## Build
+
+Requirements: a Linux machine with `curl`, `unzip`, `zip`, and a JDK handled by the script itself. No Android SDK needed beforehand.
+
+```
+./build-apk.sh                      # nightshift.html -> out/Nightshift-0.4-qa-v16.apk
+./build-apk.sh game.html 17 0.4.1   # html, versionCode, versionName
+```
+
+What it does, in order: downloads a JDK 17 and the Android command line tools into `./.toolchain` on first run (about 640 MB, one time), generates a local dev signing key at `./nightshift-dev.jks` if there is none, compiles the 30-line `MainActivity`, dexes it, links the APK with `aapt2`, aligns it, signs it with `apksigner`, and verifies the signature. Output lands in `./out/`.
+
+**No signing key is in this repository.** A fresh build signs itself with a dev key generated on your machine, so an APK you build here will not install over the QA build already on a phone. Uninstall the old one first, or install through the Play testing track. A Play Store release needs its own upload key, kept out of the repository.
+
+## Test harness
+
+`tools/` holds the checks the game is developed against:
+
+```
+python3 tools/mksim.py nightshift.html     # writes sim.html next to the game file
+tools/run.sh play win levels boss boss2 newtypes death sound soak perf perf2 persistA persistB
+```
+
+Each mode prints `PASS` or `FAIL` and a JSON line; a mode fails if it logged any JavaScript error. The modes cover: real bot play, winning, every level building and spawning, both boss phases, the newer enemy types, dying and restarting, sound toggling, a 26,000-frame soak, frame timing, and save/load persistence. `tools/probes/` has one-off checks used for specific bugs (restart banking, quit banking, the title-menu crash, stuck input, the back button, hit boxes).
+
+Screenshots: `tools/shot.sh nightshift.html play out.png 360 640` (needs Chrome).
+
+The test hooks only exist when the page is opened with `?debug=1`: that exposes `window.NIGHT`, `NIGHT_UPDATE`, `NIGHT_STEP` and `NIGHT_FNS`. `?shot=<screen>` stages a screen for a screenshot.
+
+## What works, and what is not done
+
+Working: ten levels with per-level platform layouts, five painted map backgrounds (levels 1, 2, 3, 6, 8) and procedural arenas for the rest, five enemy types plus two boss fights, three weapons (rifle, SMG, shotgun) with pickups, coins and diamonds, saved progress with continue-from-level, a first-run tutorial, synthesized sound and an ambient bed, pause/settings/profile screens, and the back button handled.
+
+Not done yet:
+
+- Levels 4, 5, 7, 9 and 10 still use procedural arenas instead of painted art. The remaining five maps are waiting on art.
+- Two of the painted maps (levels 2 and 6) have placeholder lettering baked into the art that needs repainting before a store release.
+- Coins and diamonds are counted and saved but there is nothing to spend them on yet; there is no shop.
+- No music, only the ambient bed and effects.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).
