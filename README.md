@@ -2,11 +2,21 @@
 
 A 2D side-view survival shooter for Android. One player, ten levels, waves of enemies, five of the levels painted by hand, a boss at the end.
 
-This is the first Play Store game from Divine Studio. It is in internal testing on Google Play, not a public release yet.
+![Nightshift, level 3: Back Alleys](docs/screen-gameplay.png)
 
 It is **one self-contained HTML file** (`nightshift.html`, ~620 KB) drawn on a canvas, wrapped in a single-WebView Android app. There is no Unity, no Gradle and no Android Studio in the build path. All of the art, the map backgrounds, the sound synthesis and the game code live inside that one file; the map art is embedded as base64, so there are no loose asset files to lose.
 
 Package name `com.divinestudio.nightshift`. minSdk 24, targetSdk 36, portrait, fullscreen, zero permissions, no network calls, no analytics. Progress saves to localStorage.
+
+This is the first Play Store game from Divine Studio. It is in internal testing on Google Play, not a public release yet.
+
+## Run it
+
+There is nothing to install and nothing to build. The game is the HTML file.
+
+1. Download `nightshift.html`: open it on GitHub, press **Raw**, and save the page.
+2. Open the saved file in Chrome, Edge or Firefox. It runs straight from `file://`, with no server and no dependencies.
+3. Start with **Play**. On a laptop, the arrow keys or A/D move, W or Space flies, the mouse aims, a click fires.
 
 ## Controls
 
@@ -52,6 +62,18 @@ Not done yet:
 - Two of the painted maps (levels 2 and 6) have placeholder lettering baked into the art that needs repainting before a store release.
 - Coins and diamonds are counted and saved but there is nothing to spend them on yet; there is no shop.
 - No music, only the ambient bed and effects.
+
+## Screenshots
+
+| Title | Level 1: First Blood | Level 5: The Works, first boss |
+| --- | --- | --- |
+| ![Title screen](docs/screen-title.png) | ![Level 1](docs/screen-level-1.png) | ![Boss fight](docs/screen-boss.png) |
+
+All of these are frames from `nightshift.html` itself, captured in headless Chrome through the `?shot=` staging the build already has (the same way `tools/shot.sh` does it), not mockups.
+
+## Contributing
+
+Bug reports and map art are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for the test harness and the two rules the project keeps.
 
 ## Licence
 
