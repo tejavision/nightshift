@@ -18,6 +18,8 @@ There is nothing to install and nothing to build. The game is the HTML file.
 2. Open the saved file in Chrome, Edge or Firefox. It runs straight from `file://`, with no server and no dependencies.
 3. Start with **Play**. On a laptop, the arrow keys or A/D move, W or Space flies, the mouse aims, a click fires.
 
+Prefer it on a phone as an app? The latest QA build is attached to the [Releases page](https://github.com/tejavision/nightshift/releases). It is dev-signed, so Android warns about an unknown developer and it will not install over another build of the same package; the release notes say what is in it and what is not.
+
 ## Controls
 
 - Phone: left thumb moves (push up to fly), right thumb aims and fires. Pause is the chip in the top right; the pause screen has a sound toggle.
