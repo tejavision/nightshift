@@ -29,8 +29,8 @@ There is nothing to install and nothing to build. The game is the HTML file.
 Requirements: a Linux machine with `curl`, `unzip`, `zip`, and a JDK handled by the script itself. No Android SDK needed beforehand.
 
 ```
-./build-apk.sh                      # nightshift.html -> out/Nightshift-0.4-qa-v16.apk
-./build-apk.sh game.html 17 0.4.1   # html, versionCode, versionName
+bash build-apk.sh                      # nightshift.html -> out/Nightshift-0.4-qa-v16.apk
+bash build-apk.sh game.html 17 0.4.1   # html, versionCode, versionName
 ```
 
 What it does, in order: downloads a JDK 17 and the Android command line tools into `./.toolchain` on first run (about 640 MB, one time), generates a local dev signing key at `./nightshift-dev.jks` if there is none, compiles the 30-line `MainActivity`, dexes it, links the APK with `aapt2`, aligns it, signs it with `apksigner`, and verifies the signature. Output lands in `./out/`.
@@ -43,12 +43,12 @@ What it does, in order: downloads a JDK 17 and the Android command line tools in
 
 ```
 python3 tools/mksim.py nightshift.html     # writes sim.html next to the game file
-tools/run.sh play win levels boss boss2 newtypes death sound soak perf perf2 persistA persistB
+bash tools/run.sh play win levels boss boss2 newtypes death sound soak perf perf2 persistA persistB
 ```
 
 Each mode prints `PASS` or `FAIL` and a JSON line; a mode fails if it logged any JavaScript error. The modes cover: real bot play, winning, every level building and spawning, both boss phases, the newer enemy types, dying and restarting, sound toggling, a 26,000-frame soak, frame timing, and save/load persistence. `tools/probes/` has one-off checks used for specific bugs (restart banking, quit banking, the title-menu crash, stuck input, the back button, hit boxes).
 
-Screenshots: `tools/shot.sh nightshift.html play out.png 360 640` (needs Chrome).
+Screenshots: `bash tools/shot.sh nightshift.html play out.png 360 640` (needs Chrome).
 
 The test hooks only exist when the page is opened with `?debug=1`: that exposes `window.NIGHT`, `NIGHT_UPDATE`, `NIGHT_STEP` and `NIGHT_FNS`. `?shot=<screen>` stages a screen for a screenshot.
 
