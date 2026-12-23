@@ -44,7 +44,26 @@ var SKIN = {
   thrower:{ skin:'#8bae66', skin2:'#637e48', cloth:'#3d4635', cloth2:'#2a3126', boot:'#21281b' },
   spitter:{ skin:'#c2cc74', skin2:'#8d964a', cloth:'#4b4a30', cloth2:'#2f2f1e', boot:'#22220f' },
   leaper: { skin:'#9382b6', skin2:'#5f527d', cloth:'#3a2f4a', cloth2:'#241d30', boot:'#151020' },
-  boss:   { skin:'#6d8f4c', skin2:'#4a6234', cloth:'#332f3f', cloth2:'#241f2e', boot:'#161320' }
+  boss:   { skin:'#6d8f4c', skin2:'#4a6234', cloth:'#332f3f', cloth2:'#241f2e', boot:'#161320' },
+
+  /* one palette per new type, so each level's enemy reads as its own thing
+     from across the screen. All of them stay in the sickly green-grey family
+     or a cold metal: no red anywhere near a body. */
+  crawler:  { skin:'#b9c46a', skin2:'#83904a', cloth:'#4a4a2e', cloth2:'#2f2f1c', boot:'#20200f' },
+  shielder: { skin:'#7d95a2', skin2:'#566b77', cloth:'#3b4650', cloth2:'#262e35', boot:'#1a2026' },
+  bloater:  { skin:'#a7b05e', skin2:'#767f3e', cloth:'#4d4a2c', cloth2:'#302e1a', boot:'#22200f' },
+  splitter: { skin:'#a98fc4', skin2:'#77628f', cloth:'#3f3450', cloth2:'#282034', boot:'#171226' },
+  howler:   { skin:'#cfd0bd', skin2:'#9a9c88', cloth:'#4b4b44', cloth2:'#2f2f2a', boot:'#20201c' },
+  flier:    { skin:'#6fb0a2', skin2:'#4b7f74', cloth:'#2f4a46', cloth2:'#1e302d', boot:'#142220' },
+  ripper:   { skin:'#b98a63', skin2:'#8a6042', cloth:'#4a352a', cloth2:'#2e2119', boot:'#1f1610' },
+  burrower: { skin:'#9a7f55', skin2:'#6e5a3a', cloth:'#43382a', cloth2:'#2a241a', boot:'#1c1810' },
+  gunner:   { skin:'#7f9a6a', skin2:'#5a7149', cloth:'#37402f', cloth2:'#232a1e', boot:'#171c12' },
+  warden:   { skin:'#9a86c9', skin2:'#6b5c94', cloth:'#3b3355', cloth2:'#251f38', boot:'#171328' },
+  widow:    { skin:'#8f8fa6', skin2:'#63637a', cloth:'#2e2e3d', cloth2:'#1d1d28', boot:'#13131b' },
+  spore:    { skin:'#c4d47a', skin2:'#8f9e4e', cloth:'#4f5230', cloth2:'#33351e', boot:'#22240f' },
+  hulk:     { skin:'#6d8a6a', skin2:'#4c6549', cloth:'#333c33', cloth2:'#212821', boot:'#161a16' },
+  phantom:  { skin:'#8fd4d8', skin2:'#5b9ba0', cloth:'#2f4d52', cloth2:'#1d3034', boot:'#122023' },
+  tyrant:   { skin:'#8a5f7a', skin2:'#5f4155', cloth:'#33232e', cloth2:'#21161d', boot:'#150e12' }
 };
 
 function rr(x, y, w, h, r){
@@ -384,10 +403,42 @@ function drawZombieSprite(cx, cy, s, type, o){
     ctx.fillStyle = core;
     ctx.beginPath(); ctx.arc(1*bsp, -24*bsp, 9*bsp, 0, Math.PI*2); ctx.fill();
   }
+  else if (type === 'tyrant'){
+    var tsp = u*1.45;
+    drawBruteBody(tsp, T, sw, lunge, throwing);
+    /* a head of its own, raised clear of the shoulders, so the tyrant does
+       not read as ALPHA in another colour */
+    ctx.fillStyle = T.skin;
+    ctx.beginPath(); ctx.arc(1.6*tsp, -40*tsp, 6.4*tsp, 0, Math.PI*2); ctx.fill();
+    ctx.strokeStyle = 'rgba(8,12,8,0.8)';
+    ctx.lineWidth = 1.1*tsp;
+    ctx.stroke();
+    ctx.fillStyle = T.skin2;
+    ctx.beginPath(); ctx.ellipse(4.6*tsp, -36.4*tsp, 3*tsp, 2.2*tsp, 0.2, 0, Math.PI*2); ctx.fill();
+    redEye(3.4*tsp, -41.4*tsp, 1.5*tsp, true);
+    /* a crown of bone across the head */
+    ctx.fillStyle = '#e6ddc8';
+    for (var ts = 0; ts < 7; ts++){
+      var tx2 = -4.4*tsp + ts*2*tsp;
+      ctx.beginPath();
+      ctx.moveTo(tx2 - 1.1*tsp, -45*tsp);
+      ctx.lineTo(tx2, -50*tsp - (ts % 2)*3*tsp);
+      ctx.lineTo(tx2 + 1.1*tsp, -45*tsp);
+      ctx.closePath(); ctx.fill();
+    }
+    /* and the burning core in the chest */
+    var core2 = ctx.createRadialGradient(1*tsp, -24*tsp, 0, 1*tsp, -24*tsp, 11*tsp);
+    core2.addColorStop(0, 'rgba(255,225,255,' + (0.8 + 0.2*Math.sin(G.anim*5)) + ')');
+    core2.addColorStop(0.35, 'rgba(220,90,255,0.6)');
+    core2.addColorStop(1, 'rgba(140,40,220,0)');
+    ctx.fillStyle = core2;
+    ctx.beginPath(); ctx.arc(1*tsp, -24*tsp, 11*tsp, 0, Math.PI*2); ctx.fill();
+  }
   else if (type === 'brute') drawBruteBody(u, T, sw, lunge, throwing);
   else if (type === 'thrower') drawThrowerBody(u, T, sw, lunge, throwing);
   else if (type === 'spitter') drawSpitterBody(u, T, sw, lunge, o.spitWind || 0);
   else if (type === 'leaper') drawLeaperBody(u, T, sw, lunge, o.crouch || 0, o.pounce || 0);
+  else if (BODY[type]) drawNewBody(u, T, BODY[type], sw, lunge, { wind: o.wind || 0 });
   else drawRunnerBody(u, T, sw, lunge);
 
   ctx.restore();
@@ -415,13 +466,14 @@ function drawEnemy(z){
 
   if (ART[z.type]){ drawZombieSprite(z.x, z.y, u, z.type, { dir:z.dir, walk:z.walk }); return; }
 
-  var img = zombieFrame(z.type, qw, ql, qt, qs, qc, qp);
+  var qwd = Math.round(Math.min(1, (z.wind || 0)/0.45) * 3);
+  var img = zombieFrame(z.type, qw, ql, qt, qs, qc, qp, qwd);
   ctx.save();
   ctx.translate(z.x, z.y);
   if (z.dying) ctx.rotate(z.dir * Math.min(1.5, z.deathT * 3.4));
   ctx.scale(z.dir, 1);
   if (z.flinch) ctx.translate(-(z.flinch/0.16) * 4*u, 0);
-  ctx.drawImage(img, -25*u, -74*u);
+  ctx.drawImage(img, -28*u, -78*u);
   ctx.restore();
 
   if (z.hurtT > 0){
@@ -810,27 +862,359 @@ function drawLeaperBody(u, T, sw, lunge, crouch, pounce){
   for (var t = 0; t < 4; t++) ctx.fillRect(hx + 1.2*u + t*1.2*u, hy + 2.2*u, 0.8*u, 1.6*u);
 }
 
+/* ---- the shared body drawer for the new types ------------------------
+   One drawer, driven by the BODY entry: posture says how it stands, s is
+   how tall it is next to a runner, fat/thin change the build, and gear is
+   the one thing it carries that you can recognise at a glance. Feet sit at
+   y = 0, same as every other enemy, so hitboxes and the sprite cache do not
+   care which body it is. */
+function drawNewBody(u, T, B, sw, lunge, o){
+  o = o || {};
+  var s = B.s || 1;
+  var uu = u*s;
+  var fat = B.fat || 1;
+  var thin = B.thin || 1;
+  var lean = 0.14 + (lunge || 0)*0.24;
+  var wind = o.wind || 0;
+
+  if (B.pose === 'crawl'){ drawCrawlBody(uu, T, B, sw, lunge, wind); }
+  else if (B.pose === 'hover'){ drawHoverBody(uu, T, B, sw, lunge); }
+  else if (B.pose === 'hang'){ drawHangBody(uu, T, B, sw, lunge); }
+  else if (B.pose === 'sack'){ drawSackBody(uu, T, B); }
+  else { drawBipedBody(uu, T, B, sw, lunge, lean, fat, thin, wind); }
+}
+
+function drawBipedBody(u, T, B, sw, lunge, lean, fat, thin, wind){
+  var tw = 5.4*u*fat*thin, th = 17*u;
+  var hipY = -15*u, footY = -1.4*u;
+
+  /* legs */
+  limb(-2*u, hipY, -2*u + sw*4*u, -8*u, 2.6*u, 2.2*u, T.skin2);
+  limb(-2*u + sw*4*u, -8*u, -2*u + sw*6.6*u, footY, 2.2*u, 1.7*u, T.skin2);
+  ctx.fillStyle = T.boot;
+  rr(-2*u + sw*6.6*u - 2.2*u, -2.4*u, 5.2*u, 2.6*u, 1*u);
+  ctx.fill();
+  limb(2*u, hipY, 2*u - sw*4*u, -8*u, 2.6*u, 2.2*u, T.skin2);
+  limb(2*u - sw*4*u, -8*u, 2*u - sw*6.6*u, footY, 2.2*u, 1.7*u, T.skin2);
+  ctx.fillStyle = T.boot;
+  rr(2*u - sw*6.6*u - 2.2*u, -2.4*u, 5.2*u, 2.6*u, 1*u);
+  ctx.fill();
+
+  /* torso */
+  ctx.save();
+  ctx.translate(0, hipY);
+  ctx.rotate(-lean - wind*0.3);
+  var tg = ctx.createLinearGradient(-tw, -th, tw, 0);
+  tg.addColorStop(0, T.cloth);
+  tg.addColorStop(0.65, T.cloth);
+  tg.addColorStop(1, T.cloth2);
+  ctx.fillStyle = tg;
+  rr(-tw, -th, tw*2, th, 3*u);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(8,12,8,0.8)';
+  ctx.lineWidth = 1*u;
+  ctx.stroke();
+  tornHem(-tw, 0, tw*2, T.cloth2, 4);
+  ctx.restore();
+
+  /* head, forward */
+  var hx = 2.6*u + (lunge || 0)*2*u, hy = -33.5*u*(B.head || 1);
+  var hr = 4.6*u*(B.head || 1);
+  var hg = ctx.createRadialGradient(hx - 1.4*u, hy - 1.6*u, 0.5*u, hx, hy, hr*1.3);
+  hg.addColorStop(0, T.skin);
+  hg.addColorStop(0.7, T.skin);
+  hg.addColorStop(1, T.skin2);
+  ctx.fillStyle = hg;
+  ctx.beginPath(); ctx.arc(hx, hy, hr, 0, Math.PI*2); ctx.fill();
+  ctx.strokeStyle = 'rgba(8,12,8,0.75)';
+  ctx.lineWidth = 1*u;
+  ctx.stroke();
+  redEye(hx + hr*0.45, hy - hr*0.18, hr*0.24, true);
+
+  /* the one arm every biped has forward */
+  limb(2.4*u, -27*u, 7*u, -23*u, 1.9*u, 1.6*u, T.skin);
+  limb(7*u, -23*u, 10.5*u, -18.5*u, 1.6*u, 1.3*u, T.skin);
+
+  drawGear(u, T, B, 0, -1);
+}
+
+function drawCrawlBody(u, T, B, sw, lunge, wind){
+  /* four limbs, body low and horizontal: a target you have to aim down for */
+  ctx.save();
+  ctx.scale(1.32, 1.32);
+  limb(-6*u, -9*u, -9*u + sw*3*u, -1.2*u, 2.2*u, 1.6*u, T.skin2);
+  limb(-1*u, -9*u, -3*u - sw*3*u, -1.2*u, 2.2*u, 1.6*u, T.skin2);
+  limb(5*u, -9*u, 9*u + sw*2.4*u, -1.2*u, 2.1*u, 1.5*u, T.skin2);
+
+  ctx.save();
+  ctx.translate(0, -9*u);
+  ctx.rotate(-0.1 - wind*0.25);
+  var tg = ctx.createLinearGradient(-9*u, -5*u, 9*u, 5*u);
+  tg.addColorStop(0, T.cloth2);
+  tg.addColorStop(0.5, T.cloth);
+  tg.addColorStop(1, T.cloth2);
+  ctx.fillStyle = tg;
+  rr(-9*u, -4.6*u, 18*u, 9.2*u, 3.6*u);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(8,12,8,0.8)';
+  ctx.lineWidth = 1*u;
+  ctx.stroke();
+  ctx.restore();
+
+  /* head thrust forward and low */
+  var hx = 10*u + (lunge || 0)*2*u, hy = -11*u;
+  var hg = ctx.createRadialGradient(hx - 1*u, hy - 1.4*u, 0.4*u, hx, hy, 5.6*u);
+  hg.addColorStop(0, T.skin);
+  hg.addColorStop(1, T.skin2);
+  ctx.fillStyle = hg;
+  ctx.beginPath(); ctx.ellipse(hx, hy, 5.4*u, 4.2*u, -0.18, 0, Math.PI*2); ctx.fill();
+  ctx.strokeStyle = 'rgba(8,12,8,0.75)';
+  ctx.lineWidth = 1*u;
+  ctx.stroke();
+  redEye(hx + 1.6*u, hy - 1*u, 1.1*u, true);
+  ctx.fillStyle = 'rgba(235,235,225,0.9)';
+  for (var t = 0; t < 4; t++) ctx.fillRect(hx + 1.4*u + t*1.3*u, hy + 2*u, 0.9*u, 1.7*u);
+
+  ctx.restore();
+  drawGear(u, T, B, 0, -1);
+}
+
+function drawHoverBody(u, T, B, sw, lunge){
+  var flap = Math.sin(sw*Math.PI*2);
+  var lift = 7*u + flap*2*u;
+
+  /* wings behind the body */
+  ctx.fillStyle = 'rgba(150,210,220,0.34)';
+  ctx.beginPath();
+  ctx.moveTo(-2*u, -24*u - lift);
+  ctx.quadraticCurveTo(-16*u, -34*u - lift + flap*5*u, -18*u, -20*u - lift);
+  ctx.quadraticCurveTo(-12*u, -19*u - lift, -2*u, -20*u - lift);
+  ctx.closePath(); ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(2*u, -24*u - lift);
+  ctx.quadraticCurveTo(15*u, -33*u - lift - flap*5*u, 17*u, -19*u - lift);
+  ctx.quadraticCurveTo(11*u, -18*u - lift, 2*u, -20*u - lift);
+  ctx.closePath(); ctx.fill();
+
+  /* tucked legs */
+  limb(-1.6*u, -18*u - lift, -3*u, -11*u - lift, 1.8*u, 1.4*u, T.skin2);
+  limb(1.6*u, -18*u - lift, 3*u, -11*u - lift, 1.8*u, 1.4*u, T.skin2);
+
+  /* small torso */
+  var tg = ctx.createLinearGradient(-5*u, -30*u - lift, 5*u, -14*u - lift);
+  tg.addColorStop(0, T.cloth);
+  tg.addColorStop(1, T.cloth2);
+  ctx.fillStyle = tg;
+  rr(-4.6*u, -30*u - lift, 9.2*u, 14*u, 3*u);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(8,12,8,0.8)';
+  ctx.lineWidth = 1*u;
+  ctx.stroke();
+
+  /* head */
+  var hx = 2.4*u, hy = -33*u - lift;
+  ctx.fillStyle = T.skin;
+  ctx.beginPath(); ctx.arc(hx, hy, 4.2*u, 0, Math.PI*2); ctx.fill();
+  ctx.strokeStyle = 'rgba(8,12,8,0.75)';
+  ctx.lineWidth = 1*u;
+  ctx.stroke();
+  redEye(hx + 1.9*u, hy - 0.8*u, 1.1*u, true);
+}
+
+function drawHangBody(u, T, B, sw, lunge){
+  var sway = Math.sin(sw*Math.PI*2)*3*u;
+
+  /* the thread it hangs from */
+  ctx.strokeStyle = 'rgba(210,220,235,0.30)';
+  ctx.lineWidth = 1.1*u;
+  ctx.beginPath();
+  ctx.moveTo(0, -74*u);
+  ctx.lineTo(sway, -40*u);
+  ctx.stroke();
+
+  ctx.save();
+  ctx.translate(sway, 0);
+
+  /* four thin legs, bent */
+  for (var i = 0; i < 4; i++){
+    var side = i < 2 ? -1 : 1;
+    var spread = (i % 2 === 0 ? 1 : 0.6);
+    limb(side*2*u, -22*u, side*11*u*spread, -13*u, 1.5*u, 1.1*u, T.skin2);
+    limb(side*11*u*spread, -13*u, side*13*u*spread, -1.2*u, 1.1*u, 0.9*u, T.skin2);
+  }
+
+  /* bulbous body */
+  var bg = ctx.createRadialGradient(-1*u, -28*u, 1*u, 0, -26*u, 9*u);
+  bg.addColorStop(0, T.skin);
+  bg.addColorStop(1, T.skin2);
+  ctx.fillStyle = bg;
+  ctx.beginPath(); ctx.ellipse(0, -26*u, 7*u, 8.5*u, 0, 0, Math.PI*2); ctx.fill();
+  ctx.strokeStyle = 'rgba(8,12,8,0.8)';
+  ctx.lineWidth = 1*u;
+  ctx.stroke();
+
+  /* cluster of eyes */
+  ctx.fillStyle = 'rgba(255,120,150,0.9)';
+  for (var e = 0; e < 4; e++){
+    ctx.beginPath();
+    ctx.arc(-2.4*u + e*1.7*u, -30*u + (e % 2)*1.4*u, 0.8*u, 0, Math.PI*2);
+    ctx.fill();
+  }
+  /* fangs */
+  ctx.fillStyle = 'rgba(235,235,225,0.9)';
+  ctx.beginPath();
+  ctx.moveTo(-1.6*u, -19*u); ctx.lineTo(-0.8*u, -15*u); ctx.lineTo(0, -19*u);
+  ctx.closePath(); ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(0.4*u, -19*u); ctx.lineTo(1.2*u, -15*u); ctx.lineTo(2*u, -19*u);
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+
+function drawSackBody(u, T, B){
+  var pulse = 0.5 + 0.5*Math.sin(G.anim*2.2);
+
+  /* roots holding it down */
+  for (var i = -2; i <= 2; i++){
+    limb(i*3*u, -10*u, i*6*u, -1.2*u, 1.6*u, 1.0*u, T.cloth2);
+  }
+  /* the body: a swollen pod */
+  var bg = ctx.createRadialGradient(-2*u, -26*u, 2*u, 0, -22*u, 14*u);
+  bg.addColorStop(0, T.skin);
+  bg.addColorStop(0.6, T.skin2);
+  bg.addColorStop(1, T.cloth2);
+  ctx.fillStyle = bg;
+  ctx.beginPath(); ctx.ellipse(0, -21*u, 10*u, 12.5*u, 0, 0, Math.PI*2); ctx.fill();
+  ctx.strokeStyle = 'rgba(8,12,8,0.8)';
+  ctx.lineWidth = 1.1*u;
+  ctx.stroke();
+
+  /* the sac on top, brightening as it is about to spray */
+  var sg = ctx.createRadialGradient(0, -34*u, 0.5*u, 0, -34*u, 8*u);
+  sg.addColorStop(0, 'rgba(226,255,150,' + (0.55 + pulse*0.4) + ')');
+  sg.addColorStop(0.5, 'rgba(180,220,90,' + (0.30 + pulse*0.25) + ')');
+  sg.addColorStop(1, 'rgba(140,180,60,0)');
+  ctx.fillStyle = sg;
+  ctx.beginPath(); ctx.arc(0, -34*u, 8*u, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle = T.skin;
+  ctx.beginPath(); ctx.ellipse(0, -33*u, 5.4*u, 4.6*u, 0, 0, Math.PI*2); ctx.fill();
+}
+
+function drawGear(u, T, B, hipY, dir){
+  var g = B.gear;
+  if (!g) return;
+  if (g === 'shield'){
+    /* a slab of scrap held in front, which is what stops the bullets */
+    ctx.fillStyle = 'rgba(120,132,142,0.95)';
+    rr(5.5*u, -31*u, 4.2*u, 22*u, 1.2*u);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(20,26,30,0.9)';
+    ctx.lineWidth = 1*u;
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(180,192,200,0.9)';
+    ctx.fillRect(6.4*u, -28*u, 2.4*u, 1.4*u);
+    ctx.fillRect(6.4*u, -18*u, 2.4*u, 1.4*u);
+    /* a rusty weld down the middle */
+    ctx.fillStyle = 'rgba(150,96,58,0.75)';
+    ctx.fillRect(7.4*u, -26*u, 0.9*u, 12*u);
+  } else if (g === 'sac'){
+    var pulse = 0.5 + 0.5*Math.sin(G.anim*2.6);
+    var sg = ctx.createRadialGradient(-6*u, -22*u, 1*u, -6*u, -22*u, 9*u);
+    sg.addColorStop(0, 'rgba(210,240,140,' + (0.55 + pulse*0.3) + ')');
+    sg.addColorStop(0.55, 'rgba(150,190,90,0.35)');
+    sg.addColorStop(1, 'rgba(120,150,70,0)');
+    ctx.fillStyle = sg;
+    ctx.beginPath(); ctx.arc(-6*u, -22*u, 9*u, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = 'rgba(196,220,140,0.55)';
+    ctx.beginPath(); ctx.ellipse(-6*u, -22*u, 5.4*u, 6.4*u, 0.2, 0, Math.PI*2); ctx.fill();
+  } else if (g === 'wings'){
+    /* drawn inside the hover body */
+  } else if (g === 'blades'){
+    limb(9*u, -22*u, 17*u, -26*u, 1.2*u, 0.7*u, 'rgba(226,236,245,0.92)');
+    limb(9*u, -18*u, 16*u, -14*u, 1.1*u, 0.6*u, 'rgba(200,214,228,0.85)');
+  } else if (g === 'claws'){
+    for (var c = 0; c < 3; c++){
+      limb(11*u, -9*u + c*2*u, 16*u, -7*u + c*3*u, 0.9*u, 0.4*u, 'rgba(226,232,220,0.9)');
+    }
+  } else if (g === 'gun'){
+    /* a stubby scrap rifle, held level */
+    ctx.fillStyle = 'rgba(52,58,64,0.95)';
+    rr(6*u, -25*u, 13*u, 2.6*u, 0.8*u);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(88,96,104,0.95)';
+    rr(4*u, -26*u, 5*u, 4.4*u, 1*u);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(150,160,170,0.9)';
+    ctx.fillRect(17*u, -24.6*u, 2.4*u, 1.2*u);
+  } else if (g === 'staff'){
+    ctx.strokeStyle = 'rgba(120,100,80,0.95)';
+    ctx.lineWidth = 1.6*u;
+    ctx.beginPath(); ctx.moveTo(8*u, -6*u); ctx.lineTo(8*u, -38*u); ctx.stroke();
+    var pulse2 = 0.5 + 0.5*Math.sin(G.anim*3);
+    var sg2 = ctx.createRadialGradient(8*u, -39*u, 0.4*u, 8*u, -39*u, 7*u);
+    sg2.addColorStop(0, 'rgba(255,240,180,' + (0.7 + pulse2*0.3) + ')');
+    sg2.addColorStop(0.5, 'rgba(220,180,90,0.35)');
+    sg2.addColorStop(1, 'rgba(200,160,70,0)');
+    ctx.fillStyle = sg2;
+    ctx.beginPath(); ctx.arc(8*u, -39*u, 7*u, 0, Math.PI*2); ctx.fill();
+  } else if (g === 'armor'){
+    /* shoulder plates and a chest plate */
+    ctx.fillStyle = 'rgba(96,104,110,0.95)';
+    rr(-7.6*u, -32*u, 6*u, 4.4*u, 1.6*u); ctx.fill();
+    rr(1.8*u, -32*u, 6*u, 4.4*u, 1.6*u); ctx.fill();
+    ctx.fillStyle = 'rgba(72,80,86,0.95)';
+    rr(-4.6*u, -27*u, 9.2*u, 9*u, 2*u); ctx.fill();
+    ctx.strokeStyle = 'rgba(160,172,180,0.6)';
+    ctx.lineWidth = 0.9*u;
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(190,202,210,0.75)';
+    ctx.fillRect(-3.6*u, -25*u, 7.2*u, 0.9*u);
+    ctx.fillRect(-3.6*u, -22*u, 7.2*u, 0.9*u);
+  } else if (g === 'veil'){
+    /* the shimmer that makes a phantom look half-there */
+    var vg = ctx.createLinearGradient(-8*u, -40*u, 8*u, 0);
+    vg.addColorStop(0, 'rgba(140,230,235,0.30)');
+    vg.addColorStop(1, 'rgba(90,180,200,0.05)');
+    ctx.fillStyle = vg;
+    rr(-8*u, -40*u, 16*u, 40*u, 6*u);
+    ctx.fill();
+  } else if (g === 'legs'){
+    /* drawn inside the hang body */
+  } else if (g === 'maw'){
+    /* a jaw hanging open, wide enough to see across the arena */
+    var open = 0.5 + 0.5*Math.sin(G.anim*4);
+    ctx.fillStyle = 'rgba(18,20,14,0.92)';
+    ctx.beginPath();
+    ctx.ellipse(4.2*u, -30*u + open*1.2*u, 3.4*u, 2.2*u + open*1.6*u, 0.1, 0, Math.PI*2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(232,236,220,0.9)';
+    for (var m = 0; m < 4; m++){
+      ctx.fillRect(2.4*u + m*1.5*u, -32.4*u + open*1.2*u, 0.8*u, 1.6*u);
+    }
+  }
+}
+
 /* ---- enemy sprite cache ---------------------------------------------
    A zombie is ~45 canvas fills. Painting twenty of them every frame is
    the single most expensive thing the game does, so each pose is painted
    once into a small offscreen canvas and blitted after that. Poses are
    quantised to 24 walk steps, which is smoother than the eye can tell at
    this size. */
-var ATL = {}, ATL_N = 0, ATL_MAX = 200;
+var ATL = {}, ATL_N = 0, ATL_MAX = 420;
 
-function zombieFrame(type, qw, ql, qt, qs, qc, qp){
-  var key = type + '|' + qw + '|' + ql + '|' + qt + '|' + qs + '|' + qc + '|' + qp + '|' + CS.toFixed(2);
+function zombieFrame(type, qw, ql, qt, qs, qc, qp, qwd){
+  var key = type + '|' + qw + '|' + ql + '|' + qt + '|' + qs + '|' + qc + '|' + qp + '|' + qwd + '|' + CS.toFixed(2);
   var c = ATL[key];
   if (c) return c;
   var u = CS;
   var cv = document.createElement('canvas');
-  cv.width = Math.ceil(50*u); cv.height = Math.ceil(82*u);
+  cv.width = Math.ceil(56*u); cv.height = Math.ceil(86*u);
   var g = cv.getContext('2d');
   var real = ctx;
   ctx = g;
-  drawZombieSprite(25*u, 74*u, u, type, {
+  drawZombieSprite(28*u, 78*u, u, type, {
     dir:1, walk: qw/16, lunge: ql/3, throwT: qt/3,
-    spitWind: qs/3, crouch: qc/3, pounce: qp, noFlash:true
+    spitWind: qs/3, crouch: qc/3, pounce: qp, wind: (qwd||0)/3, noFlash:true
   });
   ctx = real;
   if (ATL_N > ATL_MAX){ ATL = {}; ATL_N = 0; }
@@ -839,7 +1223,7 @@ function zombieFrame(type, qw, ql, qt, qs, qc, qp){
 }
 
 /* =====================  core state  ===================== */
-var LEVEL_MAX = 10;
+var LEVEL_MAX = 20;
 
 var G = {
   state:'title', t:0, anim:0, hitStop:0, fade:0,
@@ -847,7 +1231,7 @@ var G = {
   coins:0, gems:0, arena:0, cleared:false, rings:[], won:false,
   levelCoins:0, levelGems:0,
   player:null,
-  zombies:[], bullets:[], shells:[], parts:[], corpses:[], bombs:[],
+  zombies:[], bullets:[], shells:[], parts:[], corpses:[], bombs:[], gibs:[],
   pickups:[], pools:[], platforms:[], groundY:0, globs:[],
   spawnQueue:[], spawnT:0, waveLeft:0, waveBreakT:0, waveBanner:0,
   shake:0, hurtFlash:0, deadT:0, flash:0,
@@ -1009,9 +1393,12 @@ function sfxShot(w){
   else { noiseHit(0.085, 2100, 400, 1.1, 0.36); tone(230 + Math.random()*40, 0.06, 'square', 0.026, 80); }
 }
 function sfxHit(){ noiseHit(0.05, 1000, 380, 2.4, 0.20); }
-function sfxKill(){
-  noiseHit(0.20, 620, 90, 1.0, 0.34, 'lowpass');
-  tone(105 + Math.random()*20, 0.20, 'sawtooth', 0.038, 44);
+/* the wet tear of a body coming apart: a low thump under a short squelch,
+   heavier and longer for the boss */
+function sfxKill(big){
+  noiseHit(big ? 0.30 : 0.20, big ? 720 : 620, 90, 1.0, big ? 0.42 : 0.34, 'lowpass');
+  noiseHit(big ? 0.14 : 0.09, 2400, 900, 1.6, big ? 0.20 : 0.13);
+  tone((big ? 78 : 105) + Math.random()*20, big ? 0.28 : 0.20, 'sawtooth', big ? 0.05 : 0.038, 44);
 }
 function sfxHurt(){
   noiseHit(0.16, 460, 90, 0.9, 0.26, 'lowpass');
@@ -1046,7 +1433,13 @@ var LAYOUTS = [
   [ {x:0.00,y:0.18,w:0.30}, {x:0.66,y:0.18,w:0.34}, {x:0.30,y:0.38,w:0.40} ],
   [ {x:0.05,y:0.26,w:0.22}, {x:0.73,y:0.26,w:0.22}, {x:0.34,y:0.46,w:0.32} ],
   [ {x:0.02,y:0.16,w:0.28}, {x:0.40,y:0.30,w:0.22}, {x:0.70,y:0.16,w:0.28} ],
-  [ {x:0.00,y:0.22,w:0.24}, {x:0.76,y:0.22,w:0.24}, {x:0.16,y:0.42,w:0.28}, {x:0.58,y:0.42,w:0.26} ]
+  [ {x:0.00,y:0.22,w:0.24}, {x:0.76,y:0.22,w:0.24}, {x:0.16,y:0.42,w:0.28}, {x:0.58,y:0.42,w:0.26} ],
+  /* 5-8: the four arenas the back half of the run uses. Higher routes with
+     more of them, so the player has somewhere to break line of sight */
+  [ {x:0.06,y:0.20,w:0.22}, {x:0.40,y:0.32,w:0.20}, {x:0.72,y:0.20,w:0.22}, {x:0.10,y:0.44,w:0.26} ],
+  [ {x:0.00,y:0.24,w:0.28}, {x:0.34,y:0.24,w:0.16}, {x:0.62,y:0.24,w:0.30}, {x:0.24,y:0.44,w:0.22}, {x:0.58,y:0.46,w:0.20} ],
+  [ {x:0.04,y:0.16,w:0.20}, {x:0.30,y:0.30,w:0.18}, {x:0.54,y:0.16,w:0.20}, {x:0.78,y:0.30,w:0.18}, {x:0.22,y:0.46,w:0.24}, {x:0.60,y:0.46,w:0.24} ],
+  [ {x:0.02,y:0.20,w:0.18}, {x:0.26,y:0.34,w:0.20}, {x:0.52,y:0.20,w:0.18}, {x:0.74,y:0.34,w:0.20}, {x:0.40,y:0.48,w:0.18} ]
 ];
 
 function layoutWorld(){
@@ -1118,14 +1511,227 @@ function shell(x, y, dir){
     rot:Math.random()*6, vr:8+Math.random()*10, life:2.4, bounces:0 });
 }
 
-/* =====================  zombie types  ===================== */
+/* =====================  kill burst  =====================
+   A dead enemy does not fade out and does not slide to the floor: it comes
+   apart. burst() throws the pieces out from the wound, each with its own spin
+   and drag, and they bounce, settle and fade where they land. Everything is
+   green ichor and dark cloth, never red, so the content rating stays put. */
+var GIB_MAX = 160;
+
+function gibPush(g){
+  G.gibs.push(g);
+  /* a boss plus a crowd can pile up a few hundred pieces on a phone, so the
+     oldest ones go first instead of the frame time climbing */
+  while (G.gibs.length > GIB_MAX) G.gibs.shift();
+}
+
+function burst(z, dirSign){
+  var S = SKIN[z.type] || SKIN.runner;
+  var boss = !!z.boss;
+  var sc = boss ? 2.0 : 1.3;
+  var cx = z.x, cy = z.y - z.h*0.55;
+  var away = dirSign >= 0 ? 1 : -1;
+  var kinds = boss
+    ? ['head','torso','torso','arm','arm','leg','leg','chunk','chunk','chunk','chunk','chunk','chunk','chunk','chunk','chunk','chunk','chunk']
+    : (z.type === 'brute'
+      ? ['head','torso','torso','arm','arm','leg','leg','chunk','chunk','chunk','chunk','chunk']
+      : ['head','torso','arm','arm','leg','leg','chunk','chunk','chunk','chunk']);
+  for (var i = 0; i < kinds.length; i++){
+    var kind = kinds[i];
+    /* the pieces go out in every direction, with more momentum in the way
+       the bullet was travelling, so it reads as an explosion from a hit
+       rather than a clump of limbs leaving together */
+    var a = Math.random()*Math.PI*2;
+    var bias = 0.72 + 0.55*Math.max(0, Math.cos(a)*away);
+    var sp = (120 + Math.random()*300) * bias * K * (boss ? 1.25 : 1);
+    var rad = kind === 'head' ? 4.4*CS*sc : (kind === 'torso' ? 6*CS*sc : (kind === 'chunk' ? 2.2*CS*sc : 2.6*CS*sc));
+    var len = kind === 'arm' ? 13*CS*sc : (kind === 'leg' ? 16*CS*sc : (kind === 'torso' ? 11*CS*sc : 4*CS*sc));
+    gibPush({
+      kind:kind,
+      x: cx + (Math.random()-0.5)*z.w*0.8,
+      y: cy + (Math.random()-0.5)*z.h*0.5,
+      vx: Math.cos(a)*sp,
+      vy: Math.sin(a)*sp - (190 + Math.random()*250)*K,
+      rot: Math.random()*Math.PI*2, spin: (Math.random()-0.5)*22,
+      len: len, wid: rad*2, rad: rad,
+      skin: S.skin, skin2: S.skin2, cloth: S.cloth, cloth2: S.cloth2, boot: S.boot,
+      life: (boss ? 2.4 : 1.5) + Math.random()*1.1,
+      max: boss ? 3.4 : 2.6,
+      rest: false, bounces: 0
+    });
+  }
+  /* the pop itself: ichor, a bright ring and a spark of impact light */
+  goo(cx, cy, boss ? 26 : 13);
+  spark(cx, cy, boss ? 16 : 8, '#dff2c4', boss ? 260 : 190);
+  G.rings.push({ x:cx, y:cy, r:4*K, max:(boss ? 130 : 62)*K, t:0, dur: boss ? 0.42 : 0.26,
+    col: boss ? 'rgba(190,235,150,0.55)' : 'rgba(170,220,140,0.45)' });
+  sfxKill(boss);
+}
+
+function updateGibs(dt){
+  for (var i = G.gibs.length - 1; i >= 0; i--){
+    var g = G.gibs[i];
+    g.life -= dt;
+    if (g.life <= 0){ G.gibs.splice(i, 1); continue; }
+    if (g.rest){
+      /* on the floor it slides to a stop and stops turning */
+      g.x += g.vx*dt;
+      g.vx *= (1 - 6*dt);
+      g.rot += g.spin*dt;
+      g.spin *= (1 - 5*dt);
+      if (g.x < -80*K || g.x > W + 80*K) G.gibs.splice(i, 1);
+      continue;
+    }
+    g.vy += GRAV*dt*0.78;
+    g.x += g.vx*dt; g.y += g.vy*dt;
+    g.vx *= (1 - 0.45*dt);
+    g.rot += g.spin*dt;
+    if (g.x < -120*K || g.x > W + 120*K){ G.gibs.splice(i, 1); continue; }
+    var gy = groundUnder(g.x, g.y);
+    if (g.y >= gy && g.vy > 0){
+      g.y = gy;
+      if (g.vy > 190*K && g.bounces < 2){
+        /* it hits, kicks up and comes down again, so a piece bounces and rolls
+           instead of stopping dead on first contact */
+        g.vy = -g.vy*0.34;
+        g.vx *= 0.62;
+        g.spin *= 0.65;
+        g.bounces++;
+        if (g.bounces === 1) goo(g.x, gy - 2*K, 2);
+      } else {
+        g.vy = 0; g.rest = true; g.spin *= 0.25;
+        g.y = gy - g.rad*0.6;
+      }
+    }
+  }
+}
+
+function drawGibs(){
+  for (var i = 0; i < G.gibs.length; i++){
+    var g = G.gibs[i];
+    /* the last stretch of life is the fade, so the floor does not fill up */
+    ctx.globalAlpha = Math.max(0, Math.min(1, g.life / 0.85));
+    ctx.save();
+    ctx.translate(g.x, g.y);
+    ctx.rotate(g.rot);
+    ctx.lineWidth = Math.max(0.6, 1*K);
+    ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+    if (g.kind === 'head'){
+      ctx.fillStyle = g.skin;
+      ctx.beginPath(); ctx.arc(0, 0, g.rad, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+      /* the jaw, torn at an angle, in the darker tone */
+      ctx.fillStyle = g.skin2;
+      ctx.beginPath();
+      ctx.moveTo(-g.rad*0.92, g.rad*0.22);
+      ctx.lineTo(g.rad*0.92, g.rad*0.08);
+      ctx.lineTo(g.rad*0.52, g.rad*0.96);
+      ctx.lineTo(-g.rad*0.60, g.rad*0.82);
+      ctx.closePath(); ctx.fill();
+      /* empty sockets: a dead head does not look at anything */
+      ctx.fillStyle = 'rgba(10,14,10,0.85)';
+      ctx.beginPath(); ctx.arc(-g.rad*0.34, -g.rad*0.22, g.rad*0.19, 0, Math.PI*2); ctx.fill();
+      ctx.beginPath(); ctx.arc(g.rad*0.30, -g.rad*0.26, g.rad*0.16, 0, Math.PI*2); ctx.fill();
+    } else if (g.kind === 'torso'){
+      var tw = g.len, th = g.wid;
+      ctx.fillStyle = g.cloth;
+      rr(-tw/2, -th/2, tw, th, th*0.28); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = g.cloth2;
+      rr(-tw/2, th*0.10, tw*0.72, th*0.44, th*0.2); ctx.fill();
+      /* a rib showing through the tear, and a lit edge on top so the piece
+         still reads against a dark arena */
+      ctx.fillStyle = g.skin2;
+      rr(-tw*0.16, -th*0.32, tw*0.30, th*0.22, th*0.1); ctx.fill();
+      ctx.strokeStyle = 'rgba(216,238,180,0.30)';
+      ctx.lineWidth = Math.max(0.6, th*0.14);
+      ctx.beginPath(); ctx.moveTo(-tw*0.42, -th*0.36); ctx.lineTo(tw*0.42, -th*0.30); ctx.stroke();
+      ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+    } else if (g.kind === 'chunk'){
+      ctx.fillStyle = g.skin2;
+      rr(-g.rad, -g.rad*0.8, g.rad*2, g.rad*1.6, g.rad*0.5); ctx.fill();
+      ctx.fillStyle = g.skin;
+      rr(-g.rad*0.62, -g.rad*0.58, g.rad*0.92, g.rad*0.7, g.rad*0.34); ctx.fill();
+      /* a wet highlight, which is what makes it read as meat and not a chip */
+      ctx.fillStyle = 'rgba(226,244,190,0.5)';
+      ctx.beginPath(); ctx.arc(-g.rad*0.3, -g.rad*0.34, g.rad*0.22, 0, Math.PI*2); ctx.fill();
+    } else {
+      /* arm or leg: a tapered limb along the piece's own axis */
+      var half = g.len*0.5;
+      limb(-half, 0, half, 0, g.wid*0.42, g.wid*0.30, g.kind === 'leg' ? g.cloth2 : g.skin);
+      /* a lit edge along the top of the limb */
+      ctx.strokeStyle = 'rgba(224,242,186,0.34)';
+      ctx.lineWidth = Math.max(0.6, g.wid*0.22);
+      ctx.beginPath(); ctx.moveTo(-half*0.8, -g.wid*0.24); ctx.lineTo(half*0.7, -g.wid*0.16); ctx.stroke();
+      ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+      ctx.fillStyle = g.kind === 'leg' ? g.boot : g.skin2;
+      ctx.beginPath(); ctx.arc(half*0.86, 0, g.wid*0.34, 0, Math.PI*2); ctx.fill();
+    }
+    ctx.restore();
+  }
+  ctx.globalAlpha = 1;
+}
+
+/* =====================  zombie types  =====================
+   Twenty of them, and each level of the twenty introduces exactly one, in
+   order. A type is its palette (SKIN), its body (BODY), its numbers here,
+   and its behaviour (beh):
+
+     walk   chases on foot
+     throw  lobs bombs, keeps its distance
+     spit   spits acid from range
+     leap   crouches, then pounces
+     fly    hovers at head height, ignores the floor
+     dash   winds up, then charges in a straight line
+     dig    burrows, travels underground, erupts next to the player
+     shoot  fires flat slugs from range
+     aura   stays back and buffs the others (speed or armour)
+     drop   hangs above the player and drops on him
+     emit   rooted, sprays a cloud that drifts at the player
+     blink  short teleports toward the player
+     boss   ALPHA, and the tyrant that ends the game
+
+   Anything else about a type (shield plate, armour, death blast, splitting)
+   is a flag here, read by the same code that runs the others. */
 var ZT = {
-  runner:  { hp:1,  speed:104, dmg:6,  score:12, w:12, h:39, coin:1 },
-  brute:   { hp:11, speed:38,  dmg:24, score:35, w:21, h:43, coin:3 },
-  thrower: { hp:4,  speed:46,  dmg:12, score:22, w:12, h:39, coin:2 },
-  spitter: { hp:5,  speed:34,  dmg:10, score:28, w:14, h:41, coin:2 },
-  leaper:  { hp:6,  speed:74,  dmg:18, score:32, w:14, h:40, coin:3 },
-  boss:    { hp:60, speed:27,  dmg:30, score:400, w:28, h:60, coin:0 }
+  /* 1 */  runner:   { hp:1,  speed:104, dmg:6,  score:12, w:12, h:39, coin:1, beh:'walk' },
+  /* 2 */  brute:    { hp:11, speed:38,  dmg:24, score:35, w:21, h:43, coin:3, beh:'walk', heavy:1 },
+  /* 3 */  crawler:  { hp:2,  speed:152, dmg:5,  score:14, w:14, h:22, coin:1, beh:'walk' },
+  /* 4 */  shielder: { hp:16, speed:36,  dmg:16, score:42, w:20, h:42, coin:3, beh:'walk', shield:6 },
+  /* 5 */  thrower:  { hp:4,  speed:46,  dmg:12, score:22, w:12, h:39, coin:2, beh:'throw' },
+  /* 6 */  spitter:  { hp:5,  speed:34,  dmg:10, score:28, w:14, h:41, coin:2, beh:'spit' },
+  /* 7 */  bloater:  { hp:9,  speed:26,  dmg:14, score:30, w:21, h:40, coin:2, beh:'walk', boom:1 },
+  /* 8 */  leaper:   { hp:6,  speed:74,  dmg:18, score:32, w:14, h:40, coin:3, beh:'leap' },
+  /* 9 */  splitter: { hp:10, speed:46,  dmg:12, score:34, w:16, h:40, coin:2, beh:'walk', split:1 },
+  /* 10 */ howler:   { hp:11, speed:30,  dmg:9,  score:36, w:13, h:40, coin:3, beh:'aura', aura:'speed' },
+  /* 11 */ flier:    { hp:4,  speed:94,  dmg:12, score:26, w:15, h:30, coin:2, beh:'fly' },
+  /* 12 */ ripper:   { hp:7,  speed:110, dmg:20, score:32, w:13, h:38, coin:3, beh:'dash' },
+  /* 13 */ burrower: { hp:9,  speed:66,  dmg:16, score:34, w:16, h:30, coin:2, beh:'dig' },
+  /* 14 */ gunner:   { hp:8,  speed:42,  dmg:11, score:30, w:13, h:40, coin:3, beh:'shoot' },
+  /* 15 */ warden:   { hp:15, speed:28,  dmg:10, score:48, w:15, h:42, coin:4, beh:'aura', aura:'armor' },
+  /* 16 */ widow:    { hp:7,  speed:78,  dmg:15, score:30, w:17, h:26, coin:2, beh:'drop' },
+  /* 17 */ spore:    { hp:13, speed:0,   dmg:8,  score:28, w:16, h:32, coin:3, beh:'emit' },
+  /* 18 */ hulk:     { hp:30, speed:30,  dmg:28, score:70, w:27, h:50, coin:5, beh:'walk', heavy:1, armor:0.45 },
+  /* 19 */ phantom:  { hp:7,  speed:88,  dmg:15, score:38, w:12, h:39, coin:3, beh:'blink' },
+  boss:    { hp:60, speed:27,  dmg:30, score:400, w:28, h:60, coin:0, beh:'boss' },
+  /* the last fight: bigger, faster, and it summons more */
+  tyrant:  { hp:110, speed:34, dmg:36, score:1200, w:33, h:70, coin:0, beh:'boss', tyrant:1 }
+};
+
+/* how each new type is built: posture, size, and the thing it carries */
+var BODY = {
+  crawler:  { pose:'crawl',  s:0.9 },
+  shielder: { pose:'biped',  s:1.06, gear:'shield', fat:1.1 },
+  bloater:  { pose:'biped',  s:1.02, gear:'sac',    fat:1.3 },
+  splitter: { pose:'biped',  s:1.02, gear:'sac',    fat:1.05 },
+  howler:   { pose:'biped',  s:1.02, gear:'maw',    head:1.15 },
+  flier:    { pose:'hover',  s:0.82, gear:'wings' },
+  ripper:   { pose:'biped',  s:0.98, gear:'blades' },
+  burrower: { pose:'crawl',  s:0.95, gear:'claws' },
+  gunner:   { pose:'biped',  s:1.0,  gear:'gun' },
+  warden:   { pose:'biped',  s:1.06, gear:'staff' },
+  widow:    { pose:'hang',   s:0.9,  gear:'legs' },
+  spore:    { pose:'sack',   s:1.0 },
+  hulk:     { pose:'biped',  s:1.3,  gear:'armor',  fat:1.35 },
+  phantom:  { pose:'biped',  s:1.0,  gear:'veil',   thin:0.8 }
 };
 
 /* weapons: every gun is data, so adding one is a table entry */
@@ -1176,20 +1782,41 @@ function moveY(e, w, h, dt){
 }
 
 /* =====================  levels  =====================
-   Ten hand-built levels. A new enemy type joins every two levels, so the
-   player meets each one on its own before it starts mixing. Levels 5 and 10
-   end with ALPHA. Level 10 is the end of the game. */
+   Twenty hand-built levels in two halves. A new enemy type joins every two
+   levels, so the player meets each one on its own before it starts mixing.
+   Levels 5, 10, 15 and 20 end with ALPHA, and 20 is the hard version of him.
+   Level 20 is the end of the game.
+
+   The climb is built from the level, not from a health multiplier: mix says
+   who comes, gap says how fast they arrive, squad is the chance that a spawn
+   turns into two or three at once, and arena/platforms change the ground the
+   fight happens on. Enemies keep the same hit points all the way through; the
+   pressure comes from numbers, timing and the shape of the arena. */
 var LEVELS = [
-  { name:'FIRST BLOOD',  arena:0, mix:{ runner:8 } },
-  { name:'THE STREET',   arena:0, mix:{ runner:10, brute:2 } },
-  { name:'BACK ALLEYS',  arena:1, mix:{ runner:9,  brute:4 } },
-  { name:'DOCK YARD',    arena:1, mix:{ runner:10, brute:5 } },
-  { name:'THE WORKS',    arena:2, mix:{ runner:10, brute:4, thrower:3 }, boss:true },
-  { name:'THE TUNNEL',   arena:2, mix:{ runner:10, brute:5, thrower:4 } },
-  { name:'BLACK WATER',  arena:3, mix:{ runner:10, brute:5, thrower:3, spitter:3 } },
-  { name:'HIGH GROUND',  arena:3, mix:{ runner:9,  brute:5, thrower:4, spitter:4 } },
-  { name:'THE DROP',     arena:4, mix:{ runner:11, brute:6, thrower:4, spitter:4, leaper:3 } },
-  { name:'NIGHTFALL',    arena:4, mix:{ runner:12, brute:6, thrower:5, spitter:5, leaper:4 }, boss:true, hard:true }
+  /* every level brings exactly one new type, and keeps the earlier ones in
+     the mix. The numbers after mix are the pacing: gap is the seconds
+     between spawns, squad is the chance a spawn arrives as two or three. */
+  { name:'FIRST BLOOD',   arena:0, mix:{ runner:10 },                                  gap:0.52, squad:0    },
+  { name:'THE STREET',    arena:9, mix:{ runner:10, brute:3 },                          gap:0.50, squad:0    },
+  { name:'BACK ALLEYS',   arena:4, mix:{ crawler:8, runner:8 },                         gap:0.48, squad:0    },
+  { name:'DOCK YARD',     arena:1, mix:{ shielder:3, crawler:6, runner:9 },             gap:0.46, squad:0.05 },
+  { name:'THE WORKS',     arena:18, mix:{ thrower:4, brute:3, runner:9 },                gap:0.44, squad:0.06, boss:true, rest:0.5 },
+  { name:'THE TUNNEL',    arena:2, mix:{ spitter:4, crawler:7, brute:3 },               gap:0.44, squad:0.08 },
+  { name:'BLACK WATER',   arena:7, mix:{ bloater:4, thrower:4, runner:9 },              gap:0.42, squad:0.10 },
+  { name:'HIGH GROUND',   arena:3, mix:{ leaper:4, spitter:4, crawler:7 },              gap:0.42, squad:0.12 },
+  { name:'THE DROP',      arena:15, mix:{ splitter:4, leaper:3, brute:4 },               gap:0.40, squad:0.14 },
+  { name:'NIGHTFALL',     arena:16, mix:{ howler:3, bloater:4, thrower:4, runner:9 },    gap:0.40, squad:0.16, boss:true, rest:0.4 },
+  { name:'COLD STORAGE',  arena:5, mix:{ flier:5, crawler:8, spitter:4 },               gap:0.38, squad:0.18 },
+  { name:'THE GALLERY',   arena:12, mix:{ ripper:5, flier:4, brute:4 },                  gap:0.38, squad:0.20 },
+  { name:'DEAD AIR',      arena:11, mix:{ burrower:5, bloater:4, shielder:3 },           gap:0.36, squad:0.22 },
+  { name:'IRON LINE',     arena:6, mix:{ gunner:5, burrower:4, leaper:4 },              gap:0.36, squad:0.24 },
+  { name:'MELTDOWN',      arena:17, mix:{ warden:3, gunner:4, ripper:4, brute:4 },       gap:0.34, squad:0.24, boss:true, rest:0.35 },
+  { name:'SALT FLATS',    arena:10, mix:{ widow:6, flier:5, splitter:4 },                gap:0.34, squad:0.26 },
+  { name:'THE SPIRE',     arena:8, mix:{ spore:3, widow:5, shielder:4, spitter:4 },     gap:0.32, squad:0.28 },
+  { name:'BLACKOUT',      arena:13, mix:{ hulk:3, ripper:5, gunner:5, crawler:9 },       gap:0.32, squad:0.30 },
+  { name:'LAST LIGHT',    arena:14, mix:{ phantom:6, hulk:3, warden:3, leaper:5 },       gap:0.30, squad:0.32 },
+  { name:'DAWN',          arena:19, mix:{ phantom:5, hulk:3, ripper:5, gunner:4, flier:4, bloater:4 },
+                                                                        gap:0.30, squad:0.34, boss:'tyrant', hard:true, rest:0.3 }
 ];
 
 function levelDef(n){
@@ -1205,24 +1832,48 @@ function levelDef(n){
 var MAPS = [
   { name:'FIRST BLOOD', bg:null, floorFrac:0.86, arena:0, weather:'ember',
     platforms:[ {x:0.04,y:0.22,w:0.26}, {x:0.70,y:0.22,w:0.26}, {x:0.37,y:0.42,w:0.26} ] },
-  { name:'THE STREET',  bg:null, floorFrac:0.86, arena:0, weather:'ember',
+  { name:'THE STREET',  bg:null, floorFrac:0.86, arena:9, weather:'ember',
     platforms:[ {x:0.00,y:0.20,w:0.30}, {x:0.68,y:0.20,w:0.32}, {x:0.32,y:0.40,w:0.36} ] },
-  { name:'BACK ALLEYS', bg:null, floorFrac:0.86, arena:1, weather:'rain',
+  { name:'BACK ALLEYS', bg:null, floorFrac:0.86, arena:4, weather:'rain',
     platforms:[ {x:0.06,y:0.26,w:0.24}, {x:0.70,y:0.26,w:0.24}, {x:0.38,y:0.46,w:0.24} ] },
   { name:'DOCK YARD',   bg:null, floorFrac:0.86, arena:1, weather:'rain',
     platforms:[ {x:0.02,y:0.17,w:0.28}, {x:0.72,y:0.17,w:0.26}, {x:0.40,y:0.34,w:0.20} ] },
-  { name:'THE WORKS',   bg:null, floorFrac:0.86, arena:2, weather:'dust',
+  { name:'THE WORKS',   bg:null, floorFrac:0.86, arena:18, weather:'dust',
     platforms:[ {x:0.05,y:0.28,w:0.22}, {x:0.73,y:0.28,w:0.22}, {x:0.34,y:0.48,w:0.32} ] },
   { name:'THE TUNNEL',  bg:null, floorFrac:0.86, arena:2, weather:'dust',
     platforms:[ {x:0.00,y:0.24,w:0.26}, {x:0.74,y:0.24,w:0.26}, {x:0.30,y:0.44,w:0.40} ] },
-  { name:'BLACK WATER', bg:null, floorFrac:0.86, arena:3, weather:'rain',
+  { name:'BLACK WATER', bg:null, floorFrac:0.86, arena:7, weather:'rain',
     platforms:[ {x:0.03,y:0.16,w:0.30}, {x:0.40,y:0.30,w:0.22}, {x:0.68,y:0.16,w:0.30} ] },
   { name:'HIGH GROUND', bg:null, floorFrac:0.86, arena:3, weather:'rain',
     platforms:[ {x:0.00,y:0.20,w:0.24}, {x:0.76,y:0.20,w:0.24}, {x:0.14,y:0.40,w:0.28}, {x:0.58,y:0.40,w:0.26} ] },
-  { name:'THE DROP',    bg:null, floorFrac:0.86, arena:4, weather:'ember',
+  { name:'THE DROP',    bg:null, floorFrac:0.86, arena:15, weather:'ember',
     platforms:[ {x:0.06,y:0.18,w:0.26}, {x:0.66,y:0.18,w:0.28}, {x:0.36,y:0.36,w:0.28} ] },
-  { name:'NIGHTFALL',   bg:null, floorFrac:0.86, arena:4, weather:'ember',
-    platforms:[ {x:0.00,y:0.22,w:0.22}, {x:0.78,y:0.22,w:0.22}, {x:0.16,y:0.44,w:0.26}, {x:0.58,y:0.44,w:0.26} ] }
+  { name:'NIGHTFALL',   bg:null, floorFrac:0.86, arena:16, weather:'ember',
+    platforms:[ {x:0.00,y:0.22,w:0.22}, {x:0.78,y:0.22,w:0.22}, {x:0.16,y:0.44,w:0.26}, {x:0.58,y:0.44,w:0.26} ] },
+
+  /* levels 11-20: no painted art yet, so these use the arena layouts. The
+     platform shapes change every level, which is what makes the back half
+     play differently from the front */
+  { name:'COLD STORAGE', bg:null, floorFrac:0.86, arena:5, weather:'dust',
+    platforms:[ {x:0.04,y:0.18,w:0.24}, {x:0.72,y:0.18,w:0.24}, {x:0.34,y:0.34,w:0.30}, {x:0.12,y:0.46,w:0.22} ] },
+  { name:'THE GALLERY',  bg:null, floorFrac:0.86, arena:12, weather:'dust',
+    platforms:[ {x:0.00,y:0.20,w:0.22}, {x:0.78,y:0.20,w:0.22}, {x:0.28,y:0.32,w:0.18}, {x:0.56,y:0.32,w:0.18}, {x:0.40,y:0.48,w:0.24} ] },
+  { name:'DEAD AIR',     bg:null, floorFrac:0.86, arena:11, weather:'rain',
+    platforms:[ {x:0.06,y:0.22,w:0.26}, {x:0.66,y:0.22,w:0.28}, {x:0.38,y:0.38,w:0.24}, {x:0.00,y:0.40,w:0.16} ] },
+  { name:'IRON LINE',    bg:null, floorFrac:0.86, arena:6, weather:'rain',
+    platforms:[ {x:0.00,y:0.18,w:0.20}, {x:0.24,y:0.30,w:0.18}, {x:0.46,y:0.18,w:0.20}, {x:0.70,y:0.30,w:0.20}, {x:0.34,y:0.46,w:0.26} ] },
+  { name:'MELTDOWN',     bg:null, floorFrac:0.86, arena:17, weather:'ember',
+    platforms:[ {x:0.02,y:0.20,w:0.22}, {x:0.76,y:0.20,w:0.22}, {x:0.38,y:0.36,w:0.24}, {x:0.16,y:0.44,w:0.16} ] },
+  { name:'SALT FLATS',   bg:null, floorFrac:0.86, arena:10, weather:'ember',
+    platforms:[ {x:0.00,y:0.26,w:0.18}, {x:0.22,y:0.16,w:0.18}, {x:0.44,y:0.30,w:0.18}, {x:0.66,y:0.16,w:0.18}, {x:0.84,y:0.28,w:0.16} ] },
+  { name:'THE SPIRE',    bg:null, floorFrac:0.86, arena:8, weather:'rain',
+    platforms:[ {x:0.04,y:0.16,w:0.18}, {x:0.28,y:0.28,w:0.16}, {x:0.50,y:0.16,w:0.18}, {x:0.74,y:0.28,w:0.20}, {x:0.20,y:0.44,w:0.20}, {x:0.60,y:0.46,w:0.20} ] },
+  { name:'BLACKOUT',     bg:null, floorFrac:0.86, arena:13, weather:'rain',
+    platforms:[ {x:0.00,y:0.22,w:0.16}, {x:0.20,y:0.34,w:0.18}, {x:0.42,y:0.20,w:0.16}, {x:0.62,y:0.34,w:0.18}, {x:0.80,y:0.22,w:0.16}, {x:0.34,y:0.48,w:0.22} ] },
+  { name:'LAST LIGHT',   bg:null, floorFrac:0.86, arena:14, weather:'dust',
+    platforms:[ {x:0.02,y:0.24,w:0.22}, {x:0.30,y:0.14,w:0.18}, {x:0.52,y:0.26,w:0.18}, {x:0.74,y:0.14,w:0.22}, {x:0.36,y:0.46,w:0.26} ] },
+  { name:'DAWN',         bg:null, floorFrac:0.86, arena:19, weather:'ember',
+    platforms:[ {x:0.00,y:0.18,w:0.20}, {x:0.78,y:0.18,w:0.20}, {x:0.26,y:0.32,w:0.16}, {x:0.58,y:0.32,w:0.16}, {x:0.42,y:0.46,w:0.20} ] }
 ];
 
 function mapDef(n){
@@ -1270,10 +1921,10 @@ function buildWave(n){
     seed = (seed*1103515245 + 12345) & 0x7fffffff;
     var j = seed % (i + 1), tmp = q[i]; q[i] = q[j]; q[j] = tmp;
   }
-  if (L.boss) q.push('boss');
+  if (L.boss) q.push(typeof L.boss === 'string' ? L.boss : 'boss');
   G.spawnQueue = q;
   G.waveLeft = q.length;
-  G.spawnT = 0.4;
+  G.spawnT = L.rest !== undefined ? L.rest : 0.4;
   G.waveBanner = 2.2;
   G.arena = L.arena;
   makeScenery(L.arena);
@@ -1282,9 +1933,17 @@ function buildWave(n){
 function spawnZombie(type){
   var d = ZT[type] || ZT.runner;
   var left = Math.random() < 0.5;
-  var isBoss = type === 'boss';
+  var isBoss = type === 'boss' || type === 'tyrant';
   var z = {
     type: type, boss: isBoss,
+    beh: d.beh || 'walk', shieldHp: d.shield || 0,
+    dig: false, digT: Math.random()*1.5, sink: 0,
+    dashT: 0, dashCd: 1.2 + Math.random(), wind: 0,
+    shootCd: 1.4 + Math.random(), auraT: 0.6 + Math.random(), aura: d.aura || null,
+    blinkCd: 1.6 + Math.random(), emitCd: 1.2 + Math.random(),
+    hangT: 0, dropped: false, landed: false, seed: Math.random()*6.28,
+    buffSpeed: 0, buffArmor: 0, baseSpeed: d.speed,
+    heavy: d.heavy || 0, armor: d.armor || 1,
     x: isBoss ? (left ? W*0.1 : W*0.9) : (left ? -30*K : W + 30*K),
     y: isBoss ? G.groundY : G.groundY - Math.random()*H*0.30,
     vx: 0, vy: 0, onGround: false,
@@ -1301,7 +1960,8 @@ function spawnZombie(type){
     crouch: 0, pounce: 0, pounceCd: 1.4 + Math.random(), spitCd: 1.2 + Math.random(),
     spitWind: 0, volley: 0, volleyCd: 3, telegraph: 0
   };
-  if (type === 'boss' && levelDef(G.wave).hard){ z.hp = z.maxHp = Math.round(z.hp*1.7); z.hard = true; }
+  if (z.boss && levelDef(G.wave).hard){ z.hp = z.maxHp = Math.round(z.hp*1.7); z.hard = true; }
+  if (type === 'tyrant'){ z.hp = z.maxHp = Math.round(z.hp*1.25); }
   G.zombies.push(z);
 }
 function startGame(startLevel){
@@ -1311,7 +1971,7 @@ function startGame(startLevel){
   G.coins = 0; G.gems = 0; G.won = false; G.cleared = false;
   G.levelCoins = 0; G.levelGems = 0; G.rings = [];
   G.zombies = []; G.bullets = []; G.shells = []; G.parts = [];
-  G.corpses = []; G.bombs = []; G.spawnQueue = [];
+  G.corpses = []; G.gibs = []; G.bombs = []; G.spawnQueue = [];
   G.pickups = []; G.pools = []; G.toast = 0; G.globs = [];
   G.spawnT = 0; G.waveBreakT = 0; G.waveBanner = 0;
   G.shake = 0; G.hurtFlash = 0; G.deadT = 0; G.hitStop = 0;
@@ -1359,7 +2019,7 @@ function die(){
   sfxHurt();
 }
 
-/* all ten levels down: he beat the game */
+/* all twenty levels down: he beat the game */
 function winGame(){
   if (G.state !== 'play') return;
   G.state = 'win';
@@ -1517,6 +2177,256 @@ function hurtPlayer(dmg, fromX){
 }
 
 /* =====================  zombies  ===================== */
+/* ---- the shared half of every newer behaviour -------------------------
+   Faces the player, walks, jumps at a ledge, hurts on contact, and gets
+   removed once it leaves the arena. Each behaviour above only decides how
+   it gets to that point. */
+function enemyTouch(z){
+  var p = G.player;
+  var cdx = p.x - z.x, cdy = (p.y - 24*K) - (z.y - z.h*0.5);
+  if (!z.dig && Math.abs(cdx) < (z.w/2 + 12*K) && Math.abs(cdy) < (z.h*0.5 + 24*K)){
+    z.lunge = 1;
+    hurtPlayer(z.dmg, z.x);
+  }
+}
+
+function enemyChase(z, dt, dx, spMul, noContact, i){
+  var sp = z.speed * (spMul === undefined ? 1 : spMul);
+  if (Math.abs(dx) > 6*K) z.vx = z.dir * sp; else z.vx = 0;
+  if (z.onGround && z.jumpT <= 0 && G.player.y < z.y - 34*K && Math.abs(dx) < 320*K){
+    var need = Math.sqrt(2*GRAV*(z.y - G.player.y + 50*K));
+    z.vy = -Math.min(need, 900*K);
+    z.jumpT = 1.4;
+    z.onGround = false;
+  }
+  if (z.vx !== 0) z.walk += dt * (1.5 + Math.abs(z.vx)/(140*K));
+  moveX(z, z.w, z.h, dt);
+  moveY(z, z.w, z.h, dt);
+  if (!noContact) enemyTouch(z);
+  if (z.y > H + 200*K || z.x < -240*K || z.x > W + 240*K){ G.zombies.splice(i, 1); return false; }
+  return true;
+}
+
+/* flier: holds head height, bobs, dives at him, never touches the floor */
+function flyTick(z, dt, dx, dy, i){
+  var p = G.player;
+  var wantY = p.y - 44*K + Math.sin(G.anim*2.2 + z.seed)*22*K;
+  z.vy += clamp(wantY - z.y, -60*K, 60*K) * 7 * dt;
+  z.vy = clamp(z.vy, -230*K, 230*K);
+  z.vx = Math.abs(dx) > 10*K ? z.dir * z.speed : 0;
+  z.x += z.vx*dt;
+  z.y += z.vy*dt;
+  if (z.y > G.groundY - z.h*0.5) z.y = G.groundY - z.h*0.5;
+  if (z.y < H*0.08) z.y = H*0.08;
+  if (z.vx !== 0) z.walk += dt * 3.2;
+  enemyTouch(z);
+  if (z.x < -240*K || z.x > W + 240*K) G.zombies.splice(i, 1);
+}
+
+/* burrower: runs, then digs under the ground and comes up next to him */
+function digTick(z, dt, dx, dy, i){
+  var p = G.player;
+  z.digT += dt;
+  if (z.dig){
+    z.sink = Math.min(1, z.sink + dt*2.4);
+    z.x += (p.x > z.x ? 1 : -1) * z.speed * 1.7 * dt;
+    z.y = groundUnder(z.x, z.y);
+    z.walk += dt*3;
+    if (z.digT > 1.5){
+      z.dig = false; z.digT = 0; z.sink = 0;
+      goo(z.x, z.y - 6*K, 12);
+      spark(z.x, z.y - 4*K, 8, '#c8b78a', 150);
+      G.rings.push({ x:z.x, y:z.y, r:4*K, max:60*K, t:0, dur:0.3, col:'rgba(200,180,140,0.7)' });
+      shakeAdd(4*K);
+      sfxSlam();
+      enemyTouch(z);
+    }
+    return;
+  }
+  if (!enemyChase(z, dt, dx, 1, false, i)) return;
+  if (z.digT > 3.0){ z.dig = true; z.digT = 0; }
+}
+
+/* ripper: a telegraphed straight-line charge, then a pause to recover */
+function dashTick(z, dt, dx, dy, i){
+  z.dashCd = Math.max(0, z.dashCd - dt);
+  if (z.wind > 0){
+    z.wind -= dt;
+    if (z.wind <= 0){
+      z.dashT = 0.30;
+      z.vx = z.dir * z.speed * 3.2;
+      sfxLeap();
+    }
+    enemyChase(z, dt, dx, 0, true, i);
+    return;
+  }
+  if (z.dashT > 0){
+    z.dashT -= dt;
+    z.x += z.vx*dt;
+    z.walk += dt*6;
+    if (Math.random() < 0.6) spark(z.x - z.dir*8*K, z.y - 20*K, 1, '#ffd9a8', 70);
+    enemyTouch(z);
+    if (z.x < -240*K || z.x > W + 240*K) G.zombies.splice(i, 1);
+    return;
+  }
+  if (!enemyChase(z, dt, dx, 0.72, false, i)) return;
+  if (z.dashCd <= 0 && Math.abs(dx) < 430*K && Math.abs(dy) < 130*K){
+    z.wind = 0.34;
+    z.dashCd = 2.6;
+  }
+}
+
+/* gunner: keeps its distance and fires a flat slug */
+function shootTick(z, dt, dx, dy, i){
+  var p = G.player;
+  var range = 340*K;
+  z.shootCd = Math.max(0, z.shootCd - dt);
+  if (z.wind > 0){
+    z.wind -= dt;
+    if (z.wind <= 0){
+      var aa = Math.atan2((p.y - 26*K) - (z.y - 28*CS), p.x - z.x);
+      G.globs.push({ x: z.x + z.dir*16*CS, y: z.y - 28*CS,
+        vx: Math.cos(aa)*760*K, vy: Math.sin(aa)*760*K, life: 1.4, r: 3.4*K, kind:'slug' });
+      sfxShot('smg');
+      z.shootCd = 1.8 + Math.random()*0.8;
+    }
+  } else if (z.shootCd <= 0 && Math.abs(dx) < range && Math.abs(dy) < 210*K){
+    z.wind = 0.42;
+  }
+  var want = Math.abs(dx) < range*0.55 ? -1 : (Math.abs(dx) > range ? 1 : 0);
+  if (z.wind > 0) want = 0;
+  z.vx = (Math.abs(dx) > 8*K && want !== 0) ? z.dir * want * z.speed : 0;
+  if (z.vx !== 0) z.walk += dt*(1.4 + Math.abs(z.vx)/(160*K));
+  moveX(z, z.w, z.h, dt);
+  moveY(z, z.w, z.h, dt);
+  enemyTouch(z);
+  if (z.y > H + 200*K || z.x < -240*K || z.x > W + 240*K) G.zombies.splice(i, 1);
+}
+
+/* howler / warden: hangs back and pulses a buff onto everything near it */
+function auraTick(z, dt, dx, dy, i){
+  var range = 300*K;
+  z.auraT -= dt;
+  if (z.auraT <= 0){
+    z.auraT = 4.2;
+    var spd = z.aura === 'speed';
+    G.rings.push({ x:z.x, y:z.y - 24*K, r:6*K, max:(spd ? 150 : 120)*K, t:0, dur:0.45,
+      col: spd ? 'rgba(255,170,90,0.6)' : 'rgba(150,140,255,0.6)' });
+    for (var k = 0; k < G.zombies.length; k++){
+      var o = G.zombies[k];
+      if (o === z || o.dying) continue;
+      if (Math.abs(o.x - z.x) > range) continue;
+      if (spd){
+        o.buffSpeed = 3.2;
+        o.speed = (o.baseSpeed || o.speed) * 1.55;
+      } else {
+        o.buffArmor = 3.2;
+      }
+    }
+    if (spd) sfxBossRoar(); else sfxSpit();
+  }
+  var want = Math.abs(dx) < range*0.7 ? -1 : 1;
+  z.vx = Math.abs(dx) > 10*K ? z.dir * want * z.speed : 0;
+  if (z.vx !== 0) z.walk += dt*(1.3 + Math.abs(z.vx)/(170*K));
+  moveX(z, z.w, z.h, dt);
+  moveY(z, z.w, z.h, dt);
+  enemyTouch(z);
+  if (z.y > H + 200*K || z.x < -240*K || z.x > W + 240*K) G.zombies.splice(i, 1);
+}
+
+/* widow: hangs above him, then lets go and lands on his head */
+function dropTick(z, dt, dx, dy, i){
+  var p = G.player;
+  if (!z.dropped){
+    z.hangT += dt;
+    var targetX = p.x + Math.sin(G.anim*1.2 + z.seed)*18*K;
+    z.x += clamp(targetX - z.x, -1, 1) * 170*K * dt;
+    z.y = H*0.12 + Math.sin(G.anim*2 + z.seed)*8*K;
+    z.walk += dt*1.5;
+    if (z.hangT > 1.1 && Math.abs(p.x - z.x) < 62*K){
+      z.dropped = true;
+      z.vy = 560*K;
+      sfxLeap();
+    }
+    if (z.x < -240*K || z.x > W + 240*K) G.zombies.splice(i, 1);
+    return;
+  }
+  if (!z.landed){
+    z.vy += GRAV*dt;
+    z.y += z.vy*dt;
+    var gy = groundUnder(z.x, z.y);
+    if (z.y >= gy){
+      z.y = gy; z.vy = 0; z.onGround = true; z.landed = true;
+      goo(z.x, z.y - 4*K, 8);
+      shakeAdd(4*K);
+      sfxSlam();
+      enemyTouch(z);
+    } else if (z.y > H + 200*K){ G.zombies.splice(i, 1); return; }
+    return;
+  }
+  enemyChase(z, dt, dx, 1.1, false, i);
+}
+
+/* spore: rooted, sprays a slow cloud that drifts at him */
+function emitTick(z, dt, dx, dy, i){
+  var p = G.player;
+  z.emitCd -= dt;
+  z.walk += dt*0.5;
+  if (z.emitCd <= 0 && Math.abs(dx) < 560*K){
+    z.emitCd = 2.6;
+    var aa = Math.atan2((p.y - 26*K) - (z.y - 30*CS), p.x - z.x);
+    for (var n = 0; n < 3; n++){
+      var spread = (n - 1) * 0.15;
+      G.globs.push({ x: z.x, y: z.y - 30*CS,
+        vx: Math.cos(aa + spread)*280*K, vy: Math.sin(aa + spread)*280*K,
+        life: 3.0, r: 7*K, kind:'spore' });
+    }
+    sfxSpit();
+    G.rings.push({ x:z.x, y:z.y - 30*CS, r:3*K, max:34*K, t:0, dur:0.3, col:'rgba(200,240,120,0.6)' });
+  }
+  enemyTouch(z);
+}
+
+/* phantom: short teleports toward him, so it closes without walking */
+function blinkTick(z, dt, dx, dy, i){
+  z.blinkCd -= dt;
+  if (z.blinkCd <= 0 && Math.abs(dx) > 90*K){
+    z.blinkCd = 2.4;
+    G.rings.push({ x:z.x, y:z.y - 24*K, r:2*K, max:40*K, t:0, dur:0.26, col:'rgba(140,240,240,0.6)' });
+    spark(z.x, z.y - 24*K, 8, '#a8f0f0', 160);
+    z.x += clamp(dx, -150*K, 150*K);
+    z.x = clamp(z.x, 24*K, W - 24*K);
+    G.rings.push({ x:z.x, y:z.y - 24*K, r:2*K, max:40*K, t:0, dur:0.26, col:'rgba(140,240,240,0.6)' });
+    spark(z.x, z.y - 24*K, 8, '#a8f0f0', 160);
+  }
+  enemyChase(z, dt, dx, 1, false, i);
+}
+
+/* a bloater's death: it comes apart and the gas takes a bite out of him */
+function deathBlast(z){
+  var p = G.player;
+  var dx = p.x - z.x, dy = (p.y - 24*K) - (z.y - 22*K);
+  var d = Math.sqrt(dx*dx + dy*dy);
+  var r = 104*K;
+  if (d < r) hurtPlayer(20, z.x);
+  goo(z.x, z.y - 22*K, 26);
+  smoke(z.x, z.y - 22*K, 10, 'rgba(180,220,120,0.30)');
+  G.rings.push({ x:z.x, y:z.y - 22*K, r:6*K, max:120*K, t:0, dur:0.4, col:'rgba(190,240,130,0.55)' });
+  shakeAdd(11*K);
+}
+
+/* a splitter's death: two crawlers out of the one body */
+function deathSplit(z){
+  for (var s = 0; s < 2; s++){
+    spawnZombie('crawler');
+    var c = G.zombies[G.zombies.length - 1];
+    c.x = z.x + (s ? 16*K : -16*K);
+    c.y = z.y;
+    c.vx = (s ? 1 : -1) * 140*K;
+    c.digT = 2.6;
+  }
+}
+
 function updateZombies(dt){
   var p = G.player;
   for (var i = G.zombies.length - 1; i >= 0; i--){
@@ -1550,6 +2460,24 @@ function updateZombies(dt){
     z.dir = dx >= 0 ? 1 : -1;
 
     if (z.boss){ bossTick(z, dt, dx, dy, i); continue; }
+
+    /* buff timers: a howler speeds the others up, a warden armours them.
+       Both are applied by changing the value the rest of the code already
+       reads, so nothing else has to know a buff exists. */
+    if (z.buffSpeed > 0){
+      z.buffSpeed -= dt;
+      if (z.buffSpeed <= 0) z.speed = z.baseSpeed;
+    }
+    if (z.buffArmor > 0) z.buffArmor -= dt;
+
+    if (z.beh === 'fly'){ flyTick(z, dt, dx, dy, i); continue; }
+    if (z.beh === 'dig'){ digTick(z, dt, dx, dy, i); continue; }
+    if (z.beh === 'dash'){ dashTick(z, dt, dx, dy, i); continue; }
+    if (z.beh === 'shoot'){ shootTick(z, dt, dx, dy, i); continue; }
+    if (z.beh === 'aura'){ auraTick(z, dt, dx, dy, i); continue; }
+    if (z.beh === 'drop'){ dropTick(z, dt, dx, dy, i); continue; }
+    if (z.beh === 'emit'){ emitTick(z, dt, dx, dy, i); continue; }
+    if (z.beh === 'blink'){ blinkTick(z, dt, dx, dy, i); continue; }
 
     var stop = false;
     if (z.type === 'thrower'){
@@ -1845,15 +2773,28 @@ function updateBullets(dt){
     for (var j = G.zombies.length - 1; j >= 0; j--){
       var z = G.zombies[j];
       if (z.dying) continue;
+      /* underground: a burrower is not there to shoot */
+      if (z.dig) continue;
       var cy = z.y - z.h*0.55;
       /* the hit box is the body he can see, head to feet. A circle around the
          chest left the legs unhittable and let a ledge swallow the bullet
          before it reached a zombie standing on it. */
       if (segRect(b.x, b.y, nx, ny, z.x - z.w*0.6, z.y - z.h*0.95, z.w*1.2, z.h*0.95)){
-        z.hp -= (b.dmg || 1);
+        /* a shielder turns bullets away with the plate until it breaks */
+        if (z.shieldHp > 0 && (b.x - z.x) * z.dir > 0){
+          z.shieldHp--;
+          spark(b.x, b.y, 4, '#cfe0ff', 150);
+          sfxHit();
+          hitSomething = true;
+          break;
+        }
+        /* armour, and a warden's buff on top of it */
+        var dmul = (ZT[z.type] && ZT[z.type].armor) ? ZT[z.type].armor : 1;
+        if (z.buffArmor > 0) dmul *= 0.55;
+        z.hp -= (b.dmg || 1) * dmul;
         z.hurtT = 0.16;
-        z.flinch = 0.16;
-        z.knock = (b.vx > 0 ? 1 : -1) * (z.boss ? 12*K : 46*K);
+        z.flinch = z.heavy ? 0 : 0.16;
+        z.knock = z.heavy ? 0 : (b.vx > 0 ? 1 : -1) * (z.boss ? 12*K : 46*K);
         G.rings.push({ x:b.x, y:b.y, r:2*K, max:16*K, t:0, dur:0.22, col:'rgba(190,220,255,0.8)' });
         G.hitStop = Math.max(G.hitStop, 0.012);
         if (z.boss && !z.raged && z.hp <= z.maxHp*0.5){
@@ -1868,22 +2809,22 @@ function updateBullets(dt){
         goo(b.x, b.y, 3);
         hitSomething = true;
         if (z.hp <= 0){
-          /* killed: it does not vanish, it plays a death animation, then
-             leaves a corpse on the ground for a while */
-          z.dying = 1; z.deathT = 0; z.hp = 0;
-          z.vx = (b.vx > 0 ? 1 : -1) * (z.boss ? 40*K : 150*K);
-          z.vy = -(z.boss ? 60 : 210)*K;
+          /* killed: the body comes apart. burst() throws the pieces out from
+             the wound and the zombie is gone this same frame, so the kill
+             reads as an exit effect rather than a fade or a slide to the
+             floor. The green pool is what is left underneath the pieces. */
+          burst(z, b.vx >= 0 ? 1 : -1);
+          if (ZT[z.type] && ZT[z.type].boom) deathBlast(z);
+          if (ZT[z.type] && ZT[z.type].split) deathSplit(z);
           G.kills++;
           G.score += z.score;
-          goo(z.x, cy, 12);
-          spark(z.x, cy, 6, '#cfe0ff', 150);
           addPool(z.x, groundUnder(z.x, z.y), z.type);
           dropCoins(z.x, cy, z.coin || 1, !!z.boss);
           G.hitStop = z.boss ? 0.11 : 0.055;
           shakeAdd(z.boss ? 16*K : 5*K);
           if (z.boss){ dropWeapon(z.x, z.y); toast('ALPHA DOWN'); G.gems += 2; }
           else if (Math.random() < 0.15 && G.pickups.length < 2) dropWeapon(z.x, z.y);
-          sfxKill();
+          G.zombies.splice(j, 1);
         } else {
           sfxHit();
         }
@@ -2101,10 +3042,12 @@ function update(dt){
   if (G.hitStop > 0){
     G.hitStop -= dt;
     updateParts(dt*0.15);
+    updateGibs(dt*0.15);
     return;
   }
 
   updateParts(dt);
+  updateGibs(dt);
   updateRings(dt);
 
   if (G.state === 'title') return;
@@ -2142,8 +3085,17 @@ function update(dt){
   if (G.spawnQueue.length){
     G.spawnT -= dt;
     if (G.spawnT <= 0){
+      var Lp = levelDef(G.wave);
       spawnZombie(G.spawnQueue.shift());
-      G.spawnT = Math.max(0.18, 0.55 - G.wave*0.02);
+      /* squads: from the back half on, a spawn can turn into two or three at
+         once. That is where the pressure comes from, not from more health. */
+      var extra = 0;
+      if (Lp.squad && G.spawnQueue.length && Math.random() < Lp.squad){
+        extra = 1 + (Math.random() < Lp.squad*0.8 ? 1 : 0);
+      }
+      for (var ex = 0; ex < extra && G.spawnQueue.length; ex++) spawnZombie(G.spawnQueue.shift());
+      var gap = Lp.gap !== undefined ? Lp.gap : Math.max(0.18, 0.55 - G.wave*0.02);
+      G.spawnT = gap*(0.85 + Math.random()*0.3) + extra*0.10;
     }
   } else if (G.zombies.length === 0 && G.waveBreakT <= 0 && G.state === 'play'){
     G.waveBreakT = 3.2;
@@ -2200,7 +3152,7 @@ var ARENAS = [
     near:'rgba(6,8,18,0.98)',
     gnd:['#151c34','#06080f'], edge:'rgba(110,150,255,0.55)', edge2:'rgba(162,89,255,0.28)',
     grid:'rgba(90,130,255,0.07)', fog:'rgba(70,100,200,0.14)',
-    style:'towers', weather:'ember', wcol:'rgba(150,180,255,0.55)', stars:70 },
+    style:'towers', light:'neon', weather:'ember', wcol:'rgba(150,180,255,0.55)', stars:70 },
   { name:'THE DOCKS',
     sky:['#03080b','#061418','#123a38'], glow:'rgba(40,180,175,0.26)', star:'rgba(190,240,240,',
     far:'rgba(6,15,19,0.98)',  farLit:'rgba(90,225,215,0.12)',
@@ -2208,7 +3160,7 @@ var ARENAS = [
     near:'rgba(4,9,12,0.98)',
     gnd:['#0e1c22','#04080b'], edge:'rgba(90,220,210,0.50)', edge2:'rgba(60,160,180,0.26)',
     grid:'rgba(70,190,190,0.07)', fog:'rgba(45,150,160,0.16)',
-    style:'docks', weather:'rain', wcol:'rgba(170,230,235,0.5)', stars:34 },
+    style:'docks', light:'moon', weather:'rain', wcol:'rgba(170,230,235,0.5)', stars:34 },
   { name:'THE TUNNEL',
     sky:['#040706','#07120f','#17332a'], glow:'rgba(60,180,150,0.22)', star:'rgba(220,240,220,',
     far:'rgba(8,14,12,0.98)',  farLit:'rgba(255,190,100,0.13)',
@@ -2216,7 +3168,7 @@ var ARENAS = [
     near:'rgba(8,6,4,0.98)',
     gnd:['#1b1611','#080606'], edge:'rgba(255,180,90,0.48)', edge2:'rgba(220,120,40,0.26)',
     grid:'rgba(220,160,80,0.06)', fog:'rgba(170,120,50,0.14)',
-    style:'tunnel', weather:'dust', wcol:'rgba(255,210,160,0.45)', stars:6 },
+    style:'tunnel', light:'lamp', weather:'dust', wcol:'rgba(255,210,160,0.45)', stars:6 },
   { name:'ROOFTOPS',
     sky:['#03080e','#07141c','#123540'], glow:'rgba(70,150,210,0.24)', star:'rgba(200,230,255,',
     far:'rgba(6,13,19,0.98)',  farLit:'rgba(120,200,255,0.13)',
@@ -2224,7 +3176,7 @@ var ARENAS = [
     near:'rgba(4,6,12,0.98)',
     gnd:['#101828','#04060b'], edge:'rgba(140,190,255,0.52)', edge2:'rgba(90,140,255,0.26)',
     grid:'rgba(120,170,255,0.07)', fog:'rgba(80,120,210,0.16)',
-    style:'roofs', weather:'rain', wcol:'rgba(180,210,255,0.55)', stars:110 },
+    style:'roofs', light:'moon', weather:'rain', wcol:'rgba(180,210,255,0.55)', stars:110 },
   { name:'THE PIT',
     sky:['#06070c','#0a1219','#1a2b33'], glow:'rgba(255,120,60,0.22)', star:'rgba(255,220,200,',
     far:'rgba(10,14,18,0.98)',  farLit:'rgba(255,150,80,0.15)',
@@ -2232,7 +3184,130 @@ var ARENAS = [
     near:'rgba(8,3,6,0.98)',
     gnd:['#1d0e17','#08040a'], edge:'rgba(255,110,150,0.50)', edge2:'rgba(180,40,90,0.28)',
     grid:'rgba(255,90,130,0.06)', fog:'rgba(190,50,90,0.16)',
-    style:'pit', weather:'ember', wcol:'rgba(255,150,90,0.65)', stars:18 }
+    style:'pit', light:'firelow', weather:'ember', wcol:'rgba(255,150,90,0.65)', stars:18 },
+  { name:'COLD STORAGE',
+    sky:['#03070c','#061420','#0f2a3a'], glow:'rgba(60,140,190,0.22)', star:'rgba(200,225,245,',
+    far:'rgba(7,15,22,0.98)',  farLit:'rgba(120,190,240,0.12)',
+    mid:'rgba(12,26,36,0.97)',  midLit:'rgba(150,215,255,0.20)',
+    near:'rgba(4,9,14,0.98)',
+    gnd:['#12202c','#04080d'], edge:'rgba(120,190,255,0.50)', edge2:'rgba(80,140,220,0.26)',
+    grid:'rgba(90,160,220,0.06)', fog:'rgba(60,120,180,0.16)',
+    style:'tunnel', light:'cold', weather:'dust', wcol:'rgba(200,225,255,0.45)', stars:8 },
+  { name:'IRON LINE',
+    sky:['#04060a','#0a1016','#1b2830'], glow:'rgba(180,150,80,0.18)', star:'rgba(230,230,215,',
+    far:'rgba(9,12,16,0.98)',  farLit:'rgba(255,205,120,0.10)',
+    mid:'rgba(18,22,26,0.97)',  midLit:'rgba(255,190,110,0.18)',
+    near:'rgba(6,7,9,0.98)',
+    gnd:['#1c1e22','#08090b'], edge:'rgba(230,190,110,0.46)', edge2:'rgba(150,120,70,0.26)',
+    grid:'rgba(200,170,110,0.05)', fog:'rgba(120,110,90,0.14)',
+    style:'docks', light:'lamps', weather:'rain', wcol:'rgba(210,215,225,0.45)', stars:20 },
+  { name:'THE FURNACE',
+    sky:['#0a0405','#18090a','#33150f'], glow:'rgba(255,90,40,0.28)', star:'rgba(255,210,190,',
+    far:'rgba(18,8,8,0.98)',  farLit:'rgba(255,120,60,0.18)',
+    mid:'rgba(30,14,12,0.97)',  midLit:'rgba(255,140,70,0.26)',
+    near:'rgba(10,3,4,0.98)',
+    gnd:['#2a1210','#0a0405'], edge:'rgba(255,120,60,0.52)', edge2:'rgba(200,60,30,0.30)',
+    grid:'rgba(255,110,70,0.06)', fog:'rgba(210,70,40,0.18)',
+    style:'pit', light:'firelow', weather:'ember', wcol:'rgba(255,160,90,0.7)', stars:12 },
+  { name:'THE SPIRE',
+    sky:['#05060f','#0a0d1e','#1a1c3e'], glow:'rgba(120,110,255,0.24)', star:'rgba(215,215,255,',
+    far:'rgba(8,9,20,0.98)',  farLit:'rgba(150,150,255,0.13)',
+    mid:'rgba(14,16,34,0.97)',  midLit:'rgba(170,170,255,0.22)',
+    near:'rgba(4,5,12,0.98)',
+    gnd:['#141834','#05060d'], edge:'rgba(150,160,255,0.52)', edge2:'rgba(110,90,240,0.28)',
+    grid:'rgba(140,140,255,0.07)', fog:'rgba(100,90,220,0.16)',
+    style:'roofs', light:'violet', weather:'rain', wcol:'rgba(190,195,255,0.55)', stars:130 },
+
+  /* 9-19: one more arena for every level still to come, so each of the twenty
+     levels has its own sky, ground, weather and skyline palette */
+  { name:'ASH YARD',
+    sky:['#07070a','#121116','#2a2622'], glow:'rgba(200,140,70,0.20)', star:'rgba(235,225,205,',
+    far:'rgba(12,12,15,0.98)', farLit:'rgba(220,170,110,0.10)',
+    mid:'rgba(22,21,24,0.97)', midLit:'rgba(235,180,110,0.16)',
+    near:'rgba(9,8,10,0.98)',
+    gnd:['#1a1714','#070606'], edge:'rgba(220,160,90,0.44)', edge2:'rgba(140,90,50,0.24)',
+    grid:'rgba(200,150,90,0.05)', fog:'rgba(150,120,90,0.13)',
+    style:'towers', light:'lamp', weather:'dust', wcol:'rgba(230,205,170,0.42)', stars:40 },
+  { name:'SALT FLATS',
+    sky:['#0a0a0c','#171a1e','#3a3b38'], glow:'rgba(200,200,180,0.22)', star:'rgba(240,240,225,',
+    far:'rgba(18,19,20,0.98)', farLit:'rgba(230,230,210,0.09)',
+    mid:'rgba(30,31,32,0.97)', midLit:'rgba(240,240,215,0.14)',
+    near:'rgba(12,12,13,0.98)',
+    gnd:['#232120','#0a0a09'], edge:'rgba(230,225,205,0.42)', edge2:'rgba(160,155,135,0.22)',
+    grid:'rgba(220,215,195,0.05)', fog:'rgba(180,180,165,0.12)',
+    style:'towers', light:'moon', weather:'dust', wcol:'rgba(245,240,220,0.40)', stars:60 },
+  { name:'DEAD AIR',
+    sky:['#04080a','#0a1512','#1d3328'], glow:'rgba(80,180,110,0.24)', star:'rgba(200,240,210,',
+    far:'rgba(7,14,12,0.98)', farLit:'rgba(120,220,150,0.11)',
+    mid:'rgba(14,26,21,0.97)', midLit:'rgba(150,240,170,0.17)',
+    near:'rgba(5,10,8,0.98)',
+    gnd:['#14201a','#050a08'], edge:'rgba(110,220,140,0.44)', edge2:'rgba(60,150,90,0.24)',
+    grid:'rgba(90,200,120,0.05)', fog:'rgba(60,150,90,0.14)',
+    style:'tunnel', light:'cold', weather:'dust', wcol:'rgba(190,240,200,0.42)', stars:10 },
+  { name:'THE GALLERY',
+    sky:['#07080b','#12141a','#2b3038'], glow:'rgba(150,160,180,0.18)', star:'rgba(225,230,240,',
+    far:'rgba(13,15,19,0.98)', farLit:'rgba(190,200,220,0.10)',
+    mid:'rgba(24,27,33,0.97)', midLit:'rgba(210,220,240,0.16)',
+    near:'rgba(9,10,13,0.98)',
+    gnd:['#1c1f24','#08090b'], edge:'rgba(200,210,230,0.46)', edge2:'rgba(130,140,165,0.24)',
+    grid:'rgba(180,190,210,0.05)', fog:'rgba(140,150,175,0.13)',
+    style:'docks', light:'lamps', weather:'dust', wcol:'rgba(225,230,245,0.40)', stars:24 },
+  { name:'BLACKOUT',
+    sky:['#020305','#05070c','#0b1018'], glow:'rgba(70,80,140,0.18)', star:'rgba(190,200,230,',
+    far:'rgba(4,5,8,0.99)', farLit:'rgba(110,120,180,0.08)',
+    mid:'rgba(8,10,15,0.98)', midLit:'rgba(140,150,210,0.13)',
+    near:'rgba(2,3,5,0.99)',
+    gnd:['#0d1017','#030405'], edge:'rgba(120,135,200,0.40)', edge2:'rgba(70,80,150,0.22)',
+    grid:'rgba(100,115,180,0.04)', fog:'rgba(60,70,130,0.12)',
+    style:'roofs', light:'violet', weather:'rain', wcol:'rgba(170,180,225,0.45)', stars:150 },
+  { name:'LAST LIGHT',
+    sky:['#0b0604','#1c0d07','#3a1a0c'], glow:'rgba(255,130,50,0.26)', star:'rgba(255,225,200,',
+    far:'rgba(20,10,7,0.98)', farLit:'rgba(255,160,80,0.14)',
+    mid:'rgba(34,17,11,0.97)', midLit:'rgba(255,180,100,0.20)',
+    near:'rgba(12,6,4,0.98)',
+    gnd:['#2a1410','#0a0504'], edge:'rgba(255,150,70,0.50)', edge2:'rgba(190,90,40,0.26)',
+    grid:'rgba(255,140,80,0.05)', fog:'rgba(200,110,50,0.16)',
+    style:'pit', light:'firelow', weather:'ember', wcol:'rgba(255,180,120,0.60)', stars:14 },
+  { name:'THE DROP',
+    sky:['#050810','#0b1526','#243a56'], glow:'rgba(255,170,140,0.20)', star:'rgba(235,225,235,',
+    far:'rgba(9,14,22,0.98)', farLit:'rgba(255,190,160,0.10)',
+    mid:'rgba(16,24,36,0.97)', midLit:'rgba(255,205,180,0.15)',
+    near:'rgba(6,9,14,0.98)',
+    gnd:['#151d29','#05080d'], edge:'rgba(255,180,150,0.42)', edge2:'rgba(170,110,110,0.24)',
+    grid:'rgba(220,160,150,0.05)', fog:'rgba(160,120,130,0.13)',
+    style:'roofs', light:'dawn', weather:'rain', wcol:'rgba(240,210,210,0.45)', stars:96 },
+  { name:'NIGHTFALL',
+    sky:['#02040c','#050a1a','#0e1a38'], glow:'rgba(60,90,190,0.24)', star:'rgba(200,215,255,',
+    far:'rgba(5,8,18,0.99)', farLit:'rgba(110,150,255,0.11)',
+    mid:'rgba(10,16,34,0.98)', midLit:'rgba(140,175,255,0.17)',
+    near:'rgba(3,5,12,0.99)',
+    gnd:['#0f1830','#04060d'], edge:'rgba(120,160,255,0.46)', edge2:'rgba(70,100,200,0.24)',
+    grid:'rgba(90,130,240,0.05)', fog:'rgba(60,90,180,0.14)',
+    style:'towers', light:'moon', weather:'ember', wcol:'rgba(170,190,255,0.55)', stars:120 },
+  { name:'MELTDOWN',
+    sky:['#0c0303','#1e0705','#3f1109'], glow:'rgba(255,70,30,0.30)', star:'rgba(255,200,180,',
+    far:'rgba(22,7,5,0.98)', farLit:'rgba(255,110,50,0.18)',
+    mid:'rgba(38,13,9,0.97)', midLit:'rgba(255,130,60,0.26)',
+    near:'rgba(13,4,3,0.98)',
+    gnd:['#33110c','#0b0302'], edge:'rgba(255,100,50,0.54)', edge2:'rgba(200,50,20,0.30)',
+    grid:'rgba(255,90,50,0.06)', fog:'rgba(220,60,30,0.18)',
+    style:'pit', light:'fire', weather:'ember', wcol:'rgba(255,140,80,0.70)', stars:8 },
+  { name:'THE WORKS',
+    sky:['#070605','#131009','#2c2210'], glow:'rgba(220,170,80,0.22)', star:'rgba(240,225,195,',
+    far:'rgba(13,11,8,0.98)', farLit:'rgba(235,190,110,0.11)',
+    mid:'rgba(24,20,13,0.97)', midLit:'rgba(245,200,120,0.18)',
+    near:'rgba(9,7,5,0.98)',
+    gnd:['#1e1811','#070605'], edge:'rgba(235,190,110,0.46)', edge2:'rgba(150,110,60,0.24)',
+    grid:'rgba(220,180,110,0.05)', fog:'rgba(160,130,90,0.13)',
+    style:'tunnel', light:'lamp', weather:'dust', wcol:'rgba(245,220,180,0.42)', stars:12 },
+  { name:'DAWN',
+    sky:['#0a0710','#1b1226','#4a2a3a'], glow:'rgba(255,150,120,0.24)', star:'rgba(255,220,215,',
+    far:'rgba(16,11,20,0.98)', farLit:'rgba(255,170,150,0.11)',
+    mid:'rgba(28,20,34,0.97)', midLit:'rgba(255,190,170,0.16)',
+    near:'rgba(10,7,13,0.98)',
+    gnd:['#241a28','#08060b'], edge:'rgba(255,175,150,0.44)', edge2:'rgba(180,110,120,0.24)',
+    grid:'rgba(255,170,160,0.05)', fog:'rgba(190,140,150,0.13)',
+    style:'towers', light:'dawn', weather:'dust', wcol:'rgba(255,215,205,0.48)', stars:70 }
 ];
 
 var FAR = [], MID = [], NEAR = [], TALL = [], stars = null, starsW = 0, starsA = -1, motes = [], moteW = -1;
@@ -2575,7 +3650,8 @@ function buildSkyCache(){
 
   /* one strong light up top, per arena: it is what the real maps have */
   var lx2 = W*0.72, ly2 = H*0.20;
-  if (G.arena === 1 || G.arena === 3){
+  var LT = arena().light || 'neon';
+  if (LT === 'moon'){
     /* moon */
     var mg2 = gs.createRadialGradient(lx2, ly2, 0, lx2, ly2, 90*K);
     mg2.addColorStop(0, 'rgba(215,240,255,0.85)');
@@ -2586,7 +3662,7 @@ function buildSkyCache(){
     gs.beginPath(); gs.arc(lx2, ly2, 90*K, 0, Math.PI*2); gs.fill();
     gs.fillStyle = 'rgba(230,245,255,0.92)';
     gs.beginPath(); gs.arc(lx2, ly2, 11*K, 0, Math.PI*2); gs.fill();
-  } else if (G.arena === 2){
+  } else if (LT === 'lamp'){
     /* a caged work lamp with a hard-edged shaft, not a soft cone */
     var topY = ly2*0.42, halfW = 30*K, footW = 150*K;
     var cg = gs.createLinearGradient(0, topY, 0, G.groundY);
@@ -2611,7 +3687,7 @@ function buildSkyCache(){
     poolG.addColorStop(1, 'rgba(255,190,110,0)');
     gs.fillStyle = poolG;
     gs.beginPath(); gs.ellipse(lx2, G.groundY, footW*1.15, 34*K, 0, 0, Math.PI*2); gs.fill();
-  } else if (G.arena === 4){
+  } else if (LT === 'fire'){
     /* a fire glow off to one side */
     var fg2 = gs.createRadialGradient(W*0.82, H*0.30, 0, W*0.82, H*0.30, 150*K);
     fg2.addColorStop(0, 'rgba(255,170,80,0.45)');
@@ -2619,6 +3695,53 @@ function buildSkyCache(){
     fg2.addColorStop(1, 'rgba(255,90,40,0)');
     gs.fillStyle = fg2;
     gs.fillRect(W*0.5, 0, W*0.5, H);
+  } else if (LT === 'cold'){
+    /* cold haze from a high window: a wide, colourless wash */
+    var cg2 = gs.createRadialGradient(W*0.5, H*0.06, 0, W*0.5, H*0.06, H*0.75);
+    cg2.addColorStop(0, 'rgba(190,225,255,0.22)');
+    cg2.addColorStop(0.45, 'rgba(120,180,230,0.08)');
+    cg2.addColorStop(1, 'rgba(90,150,210,0)');
+    gs.fillStyle = cg2;
+    gs.fillRect(0, 0, W, H);
+  } else if (LT === 'lamps'){
+    /* two hard work lamps on the gantry, amber, with the light falling in
+       straight edges instead of a soft cone */
+    for (var li = 0; li < 2; li++){
+      var lx3 = li ? W*0.78 : W*0.22, ly3 = H*0.14;
+      var lg3 = gs.createLinearGradient(lx3, ly3, lx3, G.groundY);
+      lg3.addColorStop(0, 'rgba(255,205,130,0.20)');
+      lg3.addColorStop(1, 'rgba(255,190,110,0.02)');
+      gs.fillStyle = lg3;
+      gs.beginPath();
+      gs.moveTo(lx3 - 14*K, ly3); gs.lineTo(lx3 + 14*K, ly3);
+      gs.lineTo(lx3 + 92*K, G.groundY); gs.lineTo(lx3 - 92*K, G.groundY);
+      gs.closePath(); gs.fill();
+      gs.fillStyle = 'rgba(255,238,200,0.9)';
+      gs.fillRect(lx3 - 12*K, ly3 - 4*K, 24*K, 5*K);
+    }
+  } else if (LT === 'firelow'){
+    /* firelight from the floor, the whole width of the arena */
+    var fg3 = gs.createLinearGradient(0, G.groundY, 0, H*0.22);
+    fg3.addColorStop(0, 'rgba(255,120,50,0.26)');
+    fg3.addColorStop(0.35, 'rgba(220,70,30,0.09)');
+    fg3.addColorStop(1, 'rgba(180,40,20,0)');
+    gs.fillStyle = fg3;
+    gs.fillRect(0, H*0.22, W, G.groundY - H*0.22);
+  } else if (LT === 'violet'){
+    /* a violet beam from a rooftop sign, angled across the skyline */
+    var ng3 = gs.createLinearGradient(W*0.85, 0, W*0.35, H*0.7);
+    ng3.addColorStop(0, 'rgba(150,120,255,0.26)');
+    ng3.addColorStop(1, 'rgba(110,80,240,0)');
+    gs.fillStyle = ng3;
+    gs.fillRect(0, 0, W, H*0.8);
+  } else if (LT === 'dawn'){
+    /* a low warm band along the horizon, the sun not up yet */
+    var dg = gs.createLinearGradient(0, G.groundY, 0, H*0.30);
+    dg.addColorStop(0, 'rgba(255,170,120,0.30)');
+    dg.addColorStop(0.4, 'rgba(230,120,110,0.12)');
+    dg.addColorStop(1, 'rgba(200,90,120,0)');
+    gs.fillStyle = dg;
+    gs.fillRect(0, H*0.30, W, G.groundY - H*0.30);
   } else {
     /* neon sign spill */
     var ng2 = gs.createRadialGradient(W*0.16, H*0.42, 0, W*0.16, H*0.42, 130*K);
@@ -2999,14 +4122,17 @@ function drawCorpses(){
 function drawGlobs(){
   for (var i = 0; i < G.globs.length; i++){
     var g = G.globs[i];
+    var inner = 'rgba(226,255,150,0.95)', mid = 'rgba(180,220,90,0.55)', out = 'rgba(140,190,60,0)', core = '#e8ffa8';
+    if (g.kind === 'slug'){ inner = 'rgba(230,236,245,0.95)'; mid = 'rgba(180,196,214,0.5)'; out = 'rgba(140,160,190,0)'; core = '#f2f6ff'; }
+    else if (g.kind === 'spore'){ inner = 'rgba(214,255,160,0.85)'; mid = 'rgba(160,220,110,0.45)'; out = 'rgba(120,190,70,0)'; core = '#dcffb0'; }
     var gr = ctx.createRadialGradient(g.x, g.y, 0, g.x, g.y, g.r*2.6);
-    gr.addColorStop(0, 'rgba(226,255,150,0.95)');
-    gr.addColorStop(0.4, 'rgba(180,220,90,0.55)');
-    gr.addColorStop(1, 'rgba(140,190,60,0)');
+    gr.addColorStop(0, inner);
+    gr.addColorStop(0.4, mid);
+    gr.addColorStop(1, out);
     ctx.fillStyle = gr;
     ctx.beginPath(); ctx.arc(g.x, g.y, g.r*2.6, 0, Math.PI*2); ctx.fill();
-    ctx.fillStyle = '#e8ffa8';
-    ctx.beginPath(); ctx.arc(g.x, g.y, g.r, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = core;
+    ctx.beginPath(); ctx.arc(g.x, g.y, g.r*(g.kind === 'spore' ? 1.5 : 1), 0, Math.PI*2); ctx.fill();
   }
 }
 
@@ -3106,6 +4232,19 @@ function drawZombies(){
       ag.addColorStop(1, 'rgba(158,92,255,0)');
       ctx.fillStyle = ag;
       ctx.beginPath(); ctx.arc(z.x, z.y - z.h*0.5, z.h*0.95, 0, Math.PI*2); ctx.fill();
+    }
+    if (z.dig){
+      /* underground: only the dirt moving over it shows where it is */
+      var ma = 0.5 + 0.2*Math.sin(G.anim*9 + z.seed);
+      ctx.fillStyle = 'rgba(70,58,40,' + ma + ')';
+      ctx.beginPath();
+      ctx.ellipse(z.x, G.groundY - 2*K, z.w*0.9, 7*K, 0, 0, Math.PI*2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(150,126,88,0.55)';
+      ctx.beginPath();
+      ctx.ellipse(z.x - z.dir*4*K, G.groundY - 5*K, z.w*0.5, 4*K, 0, 0, Math.PI*2);
+      ctx.fill();
+      continue;
     }
     drawEnemy(z);
     if (!z.dying && !z.boss && z.maxHp > 3 && z.hp < z.maxHp){
@@ -3275,7 +4414,7 @@ function drawHUD(){
     ctx.textBaseline = 'middle';
     ctx.font = '700 ' + Math.round(8.5*K) + 'px ' + MONO;
     ctx.fillStyle = 'rgba(240,230,255,0.92)';
-    spacedText('ALPHA', W/2, by2 - 9*K, 2.4*K);
+    spacedText(bz.type === 'tyrant' ? 'TYRANT' : 'ALPHA', W/2, by2 - 9*K, 2.4*K);
   }
 
   /* magazine, bottom centre */
@@ -3539,7 +4678,7 @@ function doButton(id){
     G.state = 'title';
     G.player = null;
     G.zombies = []; G.bullets = []; G.bombs = []; G.pickups = [];
-    G.corpses = []; G.pools = []; G.parts = []; G.shells = [];
+    G.corpses = []; G.pools = []; G.parts = []; G.shells = []; G.gibs = [];
     return;
   }
 }
@@ -3636,6 +4775,83 @@ function drawMenuScene(){
   ctx.fillStyle = 'rgba(150,175,220,0.6)';
   spacedText('RIGHT THUMB AIMS AND FIRES', cx, H*0.315 + 20*K, 1.6*K);
   spacedText('WASD + MOUSE ON A LAPTOP', cx, H*0.315 + 38*K, 1.6*K);
+}
+
+/* =====================  character sheet  ===================== */
+function drawSheet(){
+  /* all twenty enemy types, in the order the game introduces them, so the
+     whole cast can be checked in one picture: ?sheet=1 */
+  var headerH = H*0.105;
+  var cols = 4, rows = 5;
+
+  var g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#080b16');
+  g.addColorStop(0.6, '#05060a');
+  g.addColorStop(1, '#070910');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.strokeStyle = 'rgba(90,130,255,0.05)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (var gx = 0; gx < W; gx += 46){ ctx.moveTo(gx, 0); ctx.lineTo(gx, H); }
+  for (var gy = 0; gy < H; gy += 46){ ctx.moveTo(0, gy); ctx.lineTo(W, gy); }
+  ctx.stroke();
+
+  /* header */
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.font = '800 ' + Math.round(H*0.032) + 'px ' + SANS;
+  var hg = ctx.createLinearGradient(W*0.03, 0, W*0.30, 0);
+  hg.addColorStop(0, '#9dc0ff');
+  hg.addColorStop(1, '#c9a6ff');
+  ctx.fillStyle = hg;
+  ctx.fillText('NIGHTSHIFT', W*0.032, headerH*0.52);
+  ctx.font = '600 ' + Math.round(H*0.013) + 'px ' + MONO;
+  ctx.fillStyle = 'rgba(150,175,220,0.65)';
+  ctx.fillText('TWENTY TYPES  ·  ONE NEW ONE PER LEVEL', W*0.032, headerH*0.82);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = 'rgba(140,160,200,0.5)';
+  ctx.fillText('DIVINE STUDIO', W - W*0.032, headerH*0.52);
+
+  var order = ['runner','brute','crawler','shielder','thrower','spitter','bloater','leaper',
+               'splitter','howler','flier','ripper','burrower','gunner','warden','widow',
+               'spore','hulk','phantom','tyrant'];
+  var note = {
+    runner:'FAST · 1 HIT', brute:'SLOW · HEAVY', crawler:'LOW · VERY FAST', shielder:'PLATE BLOCKS SHOTS',
+    thrower:'LOBS BOMBS', spitter:'ACID FROM RANGE', bloater:'BURSTS ON DEATH', leaper:'POUNCES',
+    splitter:'SPLITS IN TWO', howler:'SPEEDS THE OTHERS', flier:'FLIES AT HEAD HEIGHT', ripper:'CHARGES',
+    burrower:'DIGS AND ERUPTS', gunner:'FIRES SLUGS', warden:'ARMOURS THE OTHERS', widow:'DROPS FROM ABOVE',
+    spore:'ROOTED · SPRAYS', hulk:'ARMOURED TANK', phantom:'TELEPORTS', tyrant:'FINAL BOSS'
+  };
+
+  var cellW = W/cols, cellH = (H - headerH)/rows;
+  for (var i = 0; i < order.length; i++){
+    var type = order[i];
+    var col = i % cols, row = Math.floor(i/cols);
+    var x0 = col*cellW, y0 = headerH + row*cellH;
+    var u = Math.min(cellW*0.34/22, cellH*0.60/52);
+
+    ctx.strokeStyle = 'rgba(120,150,220,0.10)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x0 + 4, y0 + 4, cellW - 8, cellH - 8);
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.font = '700 ' + Math.round(cellH*0.085) + 'px ' + MONO;
+    ctx.fillStyle = 'rgba(220,232,255,0.92)';
+    ctx.fillText((i + 1) + '  ' + type.toUpperCase(), x0 + cellW*0.07, y0 + cellH*0.13);
+    ctx.font = '500 ' + Math.round(cellH*0.062) + 'px ' + MONO;
+    ctx.fillStyle = 'rgba(140,165,205,0.62)';
+    ctx.fillText(note[type] || '', x0 + cellW*0.07, y0 + cellH*0.24);
+
+    var fy = y0 + cellH*0.90;
+    ctx.strokeStyle = 'rgba(120,150,220,0.16)';
+    ctx.beginPath();
+    ctx.moveTo(x0 + cellW*0.12, fy); ctx.lineTo(x0 + cellW*0.88, fy);
+    ctx.stroke();
+    drawZombieSprite(x0 + cellW*0.5, fy, u, type, { dir:-1, walk:0.3, lunge:0.2 });
+  }
 }
 
 function drawTitle(){
@@ -3861,6 +5077,7 @@ function draw(){
   drawRings();
   drawPools();
   drawCorpses();
+  drawGibs();
   drawZombies();
   drawBombs();
   drawGlobs();
@@ -3902,100 +5119,6 @@ function draw(){
   else if (G.state === 'pause') drawPause();
   else if (G.state === 'win') drawWin();
   else if (G.state === 'over') drawOver();
-}
-
-/* =====================  character sheet  ===================== */
-function drawSheet(){
-  var s = Math.min(W/2000, H/1300) * 5.6;
-  var headerH = H*0.077;
-
-  var g = ctx.createLinearGradient(0, 0, 0, H);
-  g.addColorStop(0, '#080b16');
-  g.addColorStop(0.6, '#05060a');
-  g.addColorStop(1, '#070910');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, W, H);
-
-  ctx.strokeStyle = 'rgba(90,130,255,0.05)';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  for (var gx = 0; gx < W; gx += 64*Math.min(W/2000, H/1300)*1.4){ ctx.moveTo(gx, 0); ctx.lineTo(gx, H); }
-  for (var gy = 0; gy < H; gy += 64*Math.min(W/2000, H/1300)*1.4){ ctx.moveTo(0, gy); ctx.lineTo(W, gy); }
-  ctx.stroke();
-
-  /* header */
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.font = '800 ' + Math.round(H*0.036) + 'px ' + SANS;
-  var hg = ctx.createLinearGradient(W*0.03, 0, W*0.26, 0);
-  hg.addColorStop(0, '#9dc0ff');
-  hg.addColorStop(1, '#c9a6ff');
-  ctx.fillStyle = hg;
-  spacedText('NIGHTSHIFT', W*0.035 + 140, headerH*0.55, 6);
-  ctx.font = '600 ' + Math.round(H*0.014) + 'px ' + MONO;
-  ctx.fillStyle = 'rgba(150,175,220,0.65)';
-  ctx.fillText('CHARACTER SHEET  ·  ALL FOUR', W*0.035 + 4, headerH*0.55 + H*0.028);
-
-  ctx.textAlign = 'right';
-  ctx.font = '600 ' + Math.round(H*0.013) + 'px ' + MONO;
-  ctx.fillStyle = 'rgba(140,160,200,0.5)';
-  ctx.fillText('DIVINE STUDIO', W - W*0.035, headerH*0.5);
-
-  var chars = [
-    { name:'PLAYER', desc:'YOU · BLUE & VIOLET · JETPACK · 14-ROUND MAG',
-      poses:[
-        { cap:'IDLE',     draw:function(x,y){ drawPlayerSprite(x, y, s, { dir:1, walk:0, aim:0.0 }); } },
-        { cap:'WALKING',  draw:function(x,y){ drawPlayerSprite(x, y, s, { dir:1, walk:0.25, aim:0.0 }); } },
-        { cap:'JETPACK',  draw:function(x,y){ drawPlayerSprite(x, y, s, { dir:1, walk:0.1, aim:-0.35, thrust:true, flash:1, onGround:false }); } }
-      ] },
-    { name:'RUNNER', desc:'FAST · WEAK · 1 HIT',
-      poses:[
-        { cap:'IDLE',    draw:function(x,y){ drawZombieSprite(x, y, s, 'runner', { dir:-1, walk:0 }); } },
-        { cap:'WALKING', draw:function(x,y){ drawZombieSprite(x, y, s, 'runner', { dir:-1, walk:0.25 }); } },
-        { cap:'LUNGE',   draw:function(x,y){ drawZombieSprite(x, y, s, 'runner', { dir:-1, walk:0.6, lunge:1 }); } }
-      ] },
-    { name:'BRUTE', desc:'SLOW · TOUGH · 11 HITS',
-      poses:[
-        { cap:'IDLE',    draw:function(x,y){ drawZombieSprite(x, y, s, 'brute', { dir:-1, walk:0 }); } },
-        { cap:'WALKING', draw:function(x,y){ drawZombieSprite(x, y, s, 'brute', { dir:-1, walk:0.25 }); } },
-        { cap:'LUNGE',   draw:function(x,y){ drawZombieSprite(x, y, s, 'brute', { dir:-1, walk:0.6, lunge:1 }); } }
-      ] },
-    { name:'THROWER', desc:'KEEPS ITS DISTANCE · LOBs BOMBS',
-      poses:[
-        { cap:'IDLE',    draw:function(x,y){ drawZombieSprite(x, y, s, 'thrower', { dir:-1, walk:0 }); } },
-        { cap:'WALKING', draw:function(x,y){ drawZombieSprite(x, y, s, 'thrower', { dir:-1, walk:0.25 }); } },
-        { cap:'THROW',   draw:function(x,y){ drawZombieSprite(x, y, s, 'thrower', { dir:-1, walk:0.1, throwT:1 }); } }
-      ] }
-  ];
-
-  var cellW = W/2, cellH = (H - headerH)/2;
-  for (var i = 0; i < chars.length; i++){
-    var col = i % 2, row = Math.floor(i/2);
-    var x0 = col*cellW, y0 = headerH + row*cellH;
-    var c = chars[i];
-
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.font = '800 ' + Math.round(cellH*0.052) + 'px ' + MONO;
-    ctx.fillStyle = '#eaf1ff';
-    ctx.fillText(c.name, x0 + cellW*0.06, y0 + cellH*0.10);
-    ctx.font = '600 ' + Math.round(cellH*0.024) + 'px ' + MONO;
-    ctx.fillStyle = 'rgba(150,175,220,0.6)';
-    ctx.fillText(c.desc, x0 + cellW*0.06, y0 + cellH*0.175);
-
-    var feetY = y0 + cellH*0.80;
-    for (var pI = 0; pI < c.poses.length; pI++){
-      var px = x0 + cellW*(0.22 + pI*0.28);
-      /* ground line under each figure */
-      ctx.fillStyle = 'rgba(120,160,255,0.10)';
-      ctx.fillRect(px - cellW*0.10, feetY, cellW*0.20, 1.5);
-      c.poses[pI].draw(px, feetY);
-      ctx.textAlign = 'center';
-      ctx.font = '600 ' + Math.round(cellH*0.022) + 'px ' + MONO;
-      ctx.fillStyle = 'rgba(150,175,220,0.55)';
-      ctx.fillText(c.poses[pI].cap, px, feetY + cellH*0.055);
-    }
-  }
 }
 
 /* =====================  input  ===================== */
@@ -4140,8 +5263,36 @@ function setupShot(){
     }
     G.pickups.push({ kind:'coin', x:W*0.50, y:G.groundY - 8*K, vx:0, vy:0, t:0, life:20, rot:0.4, spin:3, mag:0 });
     G.pickups.push({ kind:'gem', x:W*0.56, y:G.groundY - 10*K, vx:0, vy:0, t:0, life:20, rot:0.2, spin:2, mag:0 });
-    G.corpses.push({ x:W*0.62, y:G.groundY, type:'runner', dir:1, t:0.9, walk:0.3, sprawl:0.1, flip:false });
     G.pools.push({ x:W*0.40, y:G.groundY, r:11*K, t:2, max:15 });
+    G.in.left.on = true; G.in.left.ox = W*0.18; G.in.left.oy = H*0.80;
+    G.in.left.x = W*0.18 + 30*K; G.in.left.y = H*0.80 - 26*K;
+    G.in.right.on = true; G.in.right.ox = W*0.76; G.in.right.oy = H*0.72;
+    G.in.right.x = W*0.76 + 34*K; G.in.right.y = H*0.72 - 22*K;
+    G.shake = 0; G.hurtFlash = 0; G.anim = 0.8;
+    return;
+  }
+  if (SHOT === 'burst'){
+    /* a kill caught in the air: one brute 0.2s into its burst and one runner
+       0.07s in, with live enemies in the frame for scale */
+    startGame(); AC = null;
+    G.wave = 12; G.arena = levelDef(12).arena;
+    makeScenery(G.arena); layoutWorld();
+    G.score = 7420; G.kills = 96; G.coins = 132; G.gems = 5;
+    G.waveBanner = 0; G.waveBreakT = 0; G.spawnQueue = []; G.spawnT = 99;
+    G.zombies = []; G.gibs = []; G.pools = []; G.parts = [];
+    spawnZombie('brute');
+    var gz0 = G.zombies.pop(); gz0.x = W*0.66; gz0.y = G.groundY; gz0.dir = -1;
+    spawnZombie('runner');
+    var gz1 = G.zombies.pop(); gz1.x = W*0.40; gz1.y = G.groundY; gz1.dir = 1;
+    burst(gz0, -1);
+    for (var gk = 0; gk < 19; gk++) updateGibs(1/60);
+    burst(gz1, 1);
+    for (var gk2 = 0; gk2 < 7; gk2++) updateGibs(1/60);
+    spawnZombie('thrower'); var lz0 = G.zombies[0]; lz0.x = W*0.86; lz0.y = G.groundY;
+    spawnZombie('runner'); var lz1 = G.zombies[1]; lz1.x = W*0.14; lz1.y = G.groundY; lz1.dir = 1;
+    var gp = G.player;
+    gp.x = W*0.24; gp.y = G.groundY - H*0.26; gp.vy = -30*K; gp.thrust = true; gp.fuel = 62;
+    gp.hp = 71; gp.mag = 13; gp.aim = 0.05; gp.dir = 1; gp.flash = 1; gp.recoil = 0.5;
     G.in.left.on = true; G.in.left.ox = W*0.18; G.in.left.oy = H*0.80;
     G.in.left.x = W*0.18 + 30*K; G.in.left.y = H*0.80 - 26*K;
     G.in.right.on = true; G.in.right.ox = W*0.76; G.in.right.oy = H*0.72;
@@ -4175,7 +5326,6 @@ function setupShot(){
     }
     G.rings.push({ x: W*0.66, y: G.groundY - H*0.2, r: 4*K, max: 26*K, t: 0.05, dur: 0.26, col:'rgba(220,255,140,0.8)' });
     G.pools.push({ x:W*0.30, y:G.groundY, r:12*K, t:1.5, max:15 });
-    G.corpses.push({ x:W*0.55, y:G.groundY, type:'runner', dir:1, t:0.8, walk:0.3 });
     G.pickups.push({ kind:'coin', x:W*0.36, y:G.groundY - 10*K, vx:0, vy:0, t:0, life:20, rot:0.4, spin:3, mag:0 });
     G.pickups.push({ kind:'gem', x:W*0.40, y:G.groundY - 14*K, vx:0, vy:0, t:0, life:20, rot:0.2, spin:2, mag:0 });
     G.in.left.on = true; G.in.left.ox = W*0.18; G.in.left.oy = H*0.80;
@@ -4253,7 +5403,6 @@ function setupShot(){
         vx: Math.cos(pz.aim)*1650*K, vy: Math.sin(pz.aim)*1650*K, life:0.7, dmg:1 });
     }
     G.pools.push({ x:W*0.45, y:G.groundY, r:14*K, t:0, max:20 });
-    G.corpses.push({ x:W*0.40, y:G.groundY, type:'brute', dir:1, t:1.0, walk:0.2 });
     G.in.left.on = true; G.in.left.ox = W*0.18; G.in.left.oy = H*0.80;
     G.in.left.x = W*0.18 + 30*K; G.in.left.y = H*0.80 - 28*K;
     G.in.right.on = true; G.in.right.ox = W*0.76; G.in.right.oy = H*0.72;
@@ -4297,8 +5446,6 @@ function setupShot(){
 
     goo(W*0.86, G.groundY - 30*K, 6);
     spark(p.x + Math.cos(p.aim)*30*K, p.y - 30*K + Math.sin(p.aim)*30*K, 6, '#cfe0ff', 150);
-    G.corpses.push({ x: W*0.36, y: G.groundY, type:'runner', dir:1, t:1.2, walk:0.3 });
-    G.corpses.push({ x: W*0.72, y: G.groundY - H*0.20, type:'brute', dir:-1, t:0.6, walk:0.1 });
     G.in.left.on = true; G.in.left.ox = W*0.18; G.in.left.oy = H*0.80;
     G.in.left.x = W*0.18 + 34*K; G.in.left.y = H*0.80 - 30*K;
     G.in.right.on = true; G.in.right.ox = W*0.76; G.in.right.oy = H*0.72;
@@ -4371,7 +5518,8 @@ if (Q.get('debug')){
     draw:draw, uiButtons:uiButtons, doButton:doButton, startGame:startGame, winGame:winGame,
     drawSky:drawSky, drawGround:drawGround, drawAtmosphere:drawAtmosphere, drawForeground:drawForeground,
     drawZombies:drawZombies, drawHUD:drawHUD, drawParts:drawParts, drawRings:drawRings, drawPlayer:drawPlayer,
-    LEVEL_MAX:LEVEL_MAX, levelDef:levelDef, ATLINFO:function(){ return { n:ATL_N, k:Object.keys(ATL).length }; }, setArena:function(i){ G.arena = i; makeScenery(i); layoutWorld(); } };
+    LEVEL_MAX:LEVEL_MAX, levelDef:levelDef, ATLINFO:function(){ return { n:ATL_N, k:Object.keys(ATL).length }; }, setArena:function(i){ G.arena = i; makeScenery(i); layoutWorld(); },
+    burst:burst, updateGibs:updateGibs, drawGibs:drawGibs, drawSheet:drawSheet };
 }
 if (SHEET){
   drawSheet();
