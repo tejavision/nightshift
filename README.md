@@ -4,6 +4,8 @@ A 2D side-view survival shooter for Android. One player, ten levels, waves of en
 
 ![Nightshift, level 3: Back Alleys](docs/screen-gameplay.png)
 
+**[Play Nightshift in your browser](https://tejavision.github.io/nightshift/)** - nothing to install.
+
 It is **one self-contained HTML file** (`nightshift.html`, ~620 KB) drawn on a canvas, wrapped in a single-WebView Android app. There is no Unity, no Gradle and no Android Studio in the build path. All of the art, the map backgrounds, the sound synthesis and the game code live inside that one file; the map art is embedded as base64, so there are no loose asset files to lose.
 
 Package name `com.divinestudio.nightshift`. minSdk 24, targetSdk 36, portrait, fullscreen, zero permissions, no network calls, no analytics. Progress saves to localStorage.
@@ -12,7 +14,9 @@ This is the first Play Store game from Divine Studio. It is in internal testing 
 
 ## Run it
 
-There is nothing to install and nothing to build. The game is the HTML file.
+**[Play it in your browser](https://tejavision.github.io/nightshift/)** - the same file, hosted. Nothing to install and nothing to build.
+
+To run the file yourself:
 
 1. Download `nightshift.html`: open it on GitHub, press **Raw**, and save the page.
 2. Open the saved file in Chrome, Edge or Firefox. It runs straight from `file://`, with no server and no dependencies.
