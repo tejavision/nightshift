@@ -1224,6 +1224,9 @@ function zombieFrame(type, qw, ql, qt, qs, qc, qp, qwd){
 
 /* =====================  core state  ===================== */
 var LEVEL_MAX = 20;
+/* PORT cycle 13: NEW RUN sits right under CONTINUE and wiped the saved level on
+   a single tap. It arms on the first tap and only resets on a second one. */
+var newrunArm = 0;
 
 var G = {
   state:'title', t:0, anim:0, hitStop:0, fade:0,
@@ -3079,7 +3082,11 @@ function update(dt){
   updateGibs(dt);
   updateRings(dt);
 
-  if (G.state === 'title') return;
+  if (G.state === 'title'){
+    /* the NEW RUN arm times out, so a stray tap does not leave a live button */
+    if (newrunArm > 0) newrunArm = Math.max(0, newrunArm - dt);
+    return;
+  }
   if (G.state === 'over'){
     G.deadT += dt;
     var pl = G.player;
@@ -4644,7 +4651,7 @@ function uiButtons(){
     var by = H*0.42;
     if (prog > 1){
       list.push({ id:'continue', label:'CONTINUE  LEVEL ' + prog, x:W/2-104*K, y:by, w:208*K, h:52*K, primary:true });
-      list.push({ id:'newrun', label:'NEW RUN', x:W/2-104*K, y:by+62*K, w:208*K, h:40*K });
+      list.push({ id:'newrun', label: newrunArm > 0 ? 'CONFIRM RESET' : 'NEW RUN', x:W/2-104*K, y:by+62*K, w:208*K, h:40*K });
       list.push({ id:'profile', label:'PROFILE', x:W/2-104*K, y:by+112*K, w:208*K, h:40*K });
       list.push({ id:'settings', label:'SETTINGS', x:W/2-104*K, y:by+162*K, w:208*K, h:40*K });
     } else {
@@ -4671,7 +4678,7 @@ function uiButtons(){
     list.push({ id:'pause', label:'', x:W-46*K, y:10*K, w:36*K, h:32*K });
   } else if (G.state === 'over'){
     /* the button resumes the run on the level he died on, so it says so */
-    list.push({ id:'restart', label:'RETRY LEVEL ' + (SAVE.progress || 1), x:W/2-108*K, y:H*0.645, w:216*K, h:48*K, primary:true });
+    list.push({ id:'restart', label:'RETRY LEVEL ' + (G.wave || 1), x:W/2-108*K, y:H*0.645, w:216*K, h:48*K, primary:true });
     list.push({ id:'quit', label:'MENU', x:W/2-108*K, y:H*0.645+58*K, w:216*K, h:40*K });
   }
   return list;
@@ -4700,6 +4707,7 @@ function hitButton(x, y){
 function doButton(id){
   audioInit();
   sfxUi();
+  if (id !== 'newrun') newrunArm = 0;
   if (id === 'play'){ startGame(1); return; }
   /* RESTART has to mean restart, not throw the run away: from the pause menu it
      replays the level he is on, and from the death screen it puts him back on the
@@ -4709,12 +4717,19 @@ function doButton(id){
        retrying must too, or the coins and kills vanish off the HUD */
     if ((G.state === 'pause' || G.state === 'play') && G.player) bankRun();
     if (G.state === 'pause') startGame(G.wave || 1);
-    else if (G.state === 'over') startGame(SAVE.progress || 1);
+    /* PORT cycle 27: the death card retried the saved progress, and after a win
+       that save sits on the last level, so dying on level 1 of a new run dropped
+       him back into the final boss. Retry the level he actually died on. */
+    else if (G.state === 'over') startGame(G.wave || 1);
     else startGame(1);
     return;
   }
   if (id === 'continue'){ startGame(SAVE.progress || 1); return; }
-  if (id === 'newrun'){ SAVE.progress = 1; persist(); startGame(1); return; }
+  if (id === 'newrun'){
+    if (newrunArm > 0){ newrunArm = 0; SAVE.progress = 1; persist(); startGame(1); return; }
+    newrunArm = 3;
+    return;
+  }
   if (id === 'settings'){ G.state = 'settings'; return; }
   if (id === 'profile'){ G.state = 'profile'; return; }
   if (id === 'back'){ G.state = 'title'; return; }
@@ -4974,9 +4989,19 @@ function drawPause(){
   ctx.font = '800 ' + Math.round(24*K) + 'px ' + MONO;
   ctx.fillStyle = '#eaf1ff';
   spacedText('PAUSED', W/2, H*0.29, 5*K);
-  ctx.font = '600 ' + Math.round(9.5*K) + 'px ' + MONO;
+  /* how many are still standing is the other thing worth knowing before he
+     decides to quit or push on, and the HUD that shows it is under this
+     overlay - so it goes on the same line (PORT cycles 41+58) */
+  ctx.font = '600 ' + Math.round(8.5*K) + 'px ' + MONO;
   ctx.fillStyle = 'rgba(150,175,220,0.6)';
-  spacedText('LEVEL ' + G.wave + '/' + LEVEL_MAX + '   ·   SCORE ' + G.score, W/2, H*0.29 + 30*K, 1.8*K);
+  spacedText('LEVEL ' + G.wave + '/' + LEVEL_MAX + '  ·  ' + G.waveLeft + ' LEFT  ·  SCORE ' + G.score,
+             W/2, H*0.29 + 30*K, 1.2*K);
+  /* what the run has collected, and that leaving does not throw it away: the
+     HUD is hidden here, and quitting banks the run the way dying does */
+  drawCurrency(W/2, H*0.29 + 46*K, 'center');
+  ctx.font = '600 ' + Math.round(8.5*K) + 'px ' + MONO;
+  ctx.fillStyle = 'rgba(165,210,165,0.85)';
+  spacedText('QUITTING KEEPS THEM', W/2, H*0.29 + 64*K, 1.9*K);
   drawButtons();
 }
 
@@ -5228,7 +5253,7 @@ canvas.addEventListener('pointerdown', function(e){
   if (hit){ G.press = 1; G.pressId = hit; doButton(hit); return; }
 
   if (G.state === 'title'){ startGame(SAVE.progress > 1 ? SAVE.progress : 1); return; }
-  if (G.state === 'over'){ if (overCardReady()) startGame(SAVE.progress > 1 ? SAVE.progress : 1); return; }
+  if (G.state === 'over'){ if (overCardReady()) startGame(G.wave || 1); return; }
   if (G.state !== 'play') return;
 
   if (e.pointerType === 'mouse'){
