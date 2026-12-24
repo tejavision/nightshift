@@ -1,10 +1,14 @@
 # Nightshift
 
-A 2D side-view survival shooter for Android. One player, ten levels, waves of enemies, five of the levels painted by hand, a boss at the end.
+**A 2D side-view survival shooter you can play in the next ten seconds.** One self-contained HTML file in the browser, or an Android app. Ten levels, waves of enemies, two boss fights, no install, no sign-up, no network calls, works offline.
+
+[**▶ Play Nightshift in your browser**](https://tejavision.github.io/nightshift/) - one click, nothing to install.
+
+Laptop: A/D or arrows to move, W or Space to fly, mouse to aim, click to fire. Phone: left thumb moves, right thumb aims and fires.
 
 ![Nightshift, level 3: Back Alleys](docs/screen-gameplay.png)
 
-**[Play Nightshift in your browser](https://tejavision.github.io/nightshift/)** - nothing to install.
+*Level 3, Back Alleys. Every screenshot here is a frame from the game itself, not a mockup.*
 
 It is **one self-contained HTML file** (`nightshift.html`, ~620 KB) drawn on a canvas, wrapped in a single-WebView Android app. There is no Unity, no Gradle and no Android Studio in the build path. All of the art, the map backgrounds, the sound synthesis and the game code live inside that one file; the map art is embedded as base64, so there are no loose asset files to lose.
 
@@ -76,6 +80,10 @@ Not done yet:
 | ![Title screen](docs/screen-title.png) | ![Level 1](docs/screen-level-1.png) | ![Boss fight](docs/screen-boss.png) |
 
 All of these are frames from `nightshift.html` itself, captured in headless Chrome through the `?shot=` staging the build already has (the same way `tools/shot.sh` does it), not mockups.
+
+## Feedback
+
+Found a bug, or a level that feels unfair? [Open an issue](https://github.com/tejavision/nightshift/issues/new) with the level number and what your phone or browser did, and I will look at it. Ideas for the five unfinished maps are welcome too.
 
 ## Contributing
 
