@@ -4,6 +4,8 @@ A 2D side-view survival shooter. You hold a street while zombies come at you fro
 
 [Play it in the browser](https://tejavision.github.io/nightshift/) - nothing to install.
 
+**Android builds in Releases are dev-signed.** They will not install over another build of the same package, so Android asks you to uninstall the existing copy first, and uninstalling erases local saves and settings. Keep the Play closed-testing copy if you want to keep your progress, and try these builds on a spare device.
+
 ![Nightshift, level 3: Back Alleys](docs/screen-gameplay.png)
 
 ## Controls
