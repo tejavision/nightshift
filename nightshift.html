@@ -1237,7 +1237,7 @@ var G = {
   zombies:[], bullets:[], shells:[], parts:[], corpses:[], bombs:[], gibs:[],
   pickups:[], pools:[], platforms:[], groundY:0, globs:[],
   spawnQueue:[], spawnT:0, waveLeft:0, waveBreakT:0, waveBanner:0,
-  shake:0, hurtFlash:0, hurtDir:0, hurtT:0, deadT:0, flash:0, bestShown:0,
+  shake:0, hurtFlash:0, hurtDir:0, hurtT:0, deadT:0, flash:0, bestShown:0, camX:0, worldW:0,
   toast:0, toastText:'', toastQ:[], press:0, pressId:'', sweep:0, settings:{ shake:true, sound:true },
   tut:0, tutT:0, fade:0, fadeTo:null
 };
@@ -1298,7 +1298,7 @@ function newPlayer(){
    Everything is synthesised here: noise buffers and oscillators, no files,
    so the single HTML stays self-contained. A master gain carries the mute
    setting, and a slow ambient bed sits under the whole game. */
-var AC = null, MASTER = null, NOISE = null, AMB = null, AMB_LP = null;
+var AC = null, MASTER = null, LIM = null, NOISE = null, AMB = null, AMB_LP = null;
 
 function makeNoise(sec){
   var n = Math.floor(AC.sampleRate * sec), b = AC.createBuffer(1, n, AC.sampleRate), d = b.getChannelData(0);
@@ -1314,7 +1314,19 @@ function audioInit(){
     AC = new C();
     MASTER = AC.createGain();
     MASTER.gain.value = G.settings.sound === false ? 0 : 0.85;
-    MASTER.connect(AC.destination);
+    /* PORT cycle 24: every sound was summed straight into the output gain, so a
+       horde dying at once stacked its gunshots, goo and groans past full scale
+       and the mix cracked. A limiter on the end holds the peaks without making
+       the quiet parts quieter. */
+    try {
+      LIM = AC.createDynamicsCompressor();
+      LIM.threshold.value = -10; LIM.knee.value = 6; LIM.ratio.value = 12;
+      LIM.attack.value = 0.003; LIM.release.value = 0.18;
+      MASTER.connect(LIM); LIM.connect(AC.destination);
+    } catch(e){
+      LIM = null;
+      MASTER.connect(AC.destination);
+    }
     NOISE = makeNoise(1.0);
     startAmbient();
   } catch(e){ AC = null; }
@@ -1452,13 +1464,151 @@ var LAYOUTS = [
   [ {x:0.02,y:0.20,w:0.18}, {x:0.26,y:0.34,w:0.20}, {x:0.52,y:0.20,w:0.18}, {x:0.74,y:0.34,w:0.20}, {x:0.40,y:0.48,w:0.18} ]
 ];
 
+/* ---- level layouts ------------------------------------------------------
+   Every level is a different shape of street. Each entry names an archetype
+   and the numbers that matter: how wide the platforms run, how far apart they
+   sit, how many heights the level uses and how much it wobbles. They are
+   generated from a fixed seed per level, so a level looks the same every run
+   but no two levels look alike. Everything is placed in world pixels: the
+   world is two to three screens wide and the camera walks it. */
+var LEVEL_STYLE = [
+  /* 1 FIRST BLOOD  */ {arch:'steps',  tiers:[0.16,0.30],         wMin:0.20, wMax:0.34, gapMin:0.14, gapMax:0.24, wob:0.03},
+  /* 2 THE STREET   */ {arch:'roofs',  tiers:[0.15,0.28],         wMin:0.24, wMax:0.40, gapMin:0.10, gapMax:0.20, wob:0.03, long:0.30},
+  /* 3 BACK ALLEYS  */ {arch:'stack',  tiers:[0.14,0.26,0.40],    wMin:0.14, wMax:0.24, gapMin:0.10, gapMax:0.18, wob:0.05},
+  /* 4 DOCK YARD    */ {arch:'cranes', tiers:[0.18,0.34],         wMin:0.22, wMax:0.34, gapMin:0.16, gapMax:0.28, wob:0.04, long:0.35},
+  /* 5 THE WORKS    */ {arch:'stack',  tiers:[0.12,0.24,0.36],    wMin:0.16, wMax:0.28, gapMin:0.08, gapMax:0.16, wob:0.04},
+  /* 6 THE TUNNEL   */ {arch:'pillars',tiers:[0.20,0.38],         wMin:0.12, wMax:0.20, gapMin:0.08, gapMax:0.15, wob:0.05},
+  /* 7 BLACK WATER  */ {arch:'roofs',  tiers:[0.16,0.30,0.44],    wMin:0.20, wMax:0.34, gapMin:0.12, gapMax:0.22, wob:0.05, long:0.25},
+  /* 8 HIGH GROUND  */ {arch:'steps',  tiers:[0.20,0.36,0.50],    wMin:0.16, wMax:0.28, gapMin:0.12, gapMax:0.22, wob:0.06},
+  /* 9 THE DROP     */ {arch:'steps',  tiers:[0.12,0.26,0.42],    wMin:0.18, wMax:0.30, gapMin:0.10, gapMax:0.20, wob:0.07},
+  /* 10 NIGHTFALL   */ {arch:'mixed',  tiers:[0.14,0.26,0.40],    wMin:0.16, wMax:0.34, gapMin:0.10, gapMax:0.20, wob:0.05, long:0.20},
+  /* 11 COLD STORAGE*/ {arch:'stack',  tiers:[0.12,0.22,0.34,0.46], wMin:0.14, wMax:0.24, gapMin:0.08, gapMax:0.16, wob:0.04},
+  /* 12 THE GALLERY */ {arch:'roofs',  tiers:[0.18,0.32],         wMin:0.26, wMax:0.42, gapMin:0.12, gapMax:0.22, wob:0.04, long:0.35},
+  /* 13 DEAD AIR    */ {arch:'pillars',tiers:[0.16,0.30,0.44],    wMin:0.10, wMax:0.18, gapMin:0.10, gapMax:0.18, wob:0.05},
+  /* 14 IRON LINE   */ {arch:'mixed',  tiers:[0.14,0.28,0.42],    wMin:0.18, wMax:0.32, gapMin:0.10, gapMax:0.20, wob:0.05, long:0.25},
+  /* 15 MELTDOWN    */ {arch:'cranes', tiers:[0.16,0.30,0.44],    wMin:0.18, wMax:0.30, gapMin:0.12, gapMax:0.24, wob:0.06},
+  /* 16 SALT FLATS  */ {arch:'roofs',  tiers:[0.14,0.26],         wMin:0.28, wMax:0.44, gapMin:0.14, gapMax:0.26, wob:0.03, long:0.40},
+  /* 17 THE SPIRE   */ {arch:'stack',  tiers:[0.12,0.24,0.36,0.48], wMin:0.14, wMax:0.24, gapMin:0.08, gapMax:0.16, wob:0.06},
+  /* 18 BLACKOUT    */ {arch:'pillars',tiers:[0.18,0.32],         wMin:0.12, wMax:0.20, gapMin:0.10, gapMax:0.18, wob:0.05},
+  /* 19 LAST LIGHT  */ {arch:'mixed',  tiers:[0.14,0.26,0.38,0.50], wMin:0.14, wMax:0.28, gapMin:0.10, gapMax:0.20, wob:0.07},
+  /* 20 DAWN        */ {arch:'steps',  tiers:[0.16,0.30,0.44],    wMin:0.18, wMax:0.32, gapMin:0.10, gapMax:0.20, wob:0.06, long:0.25}
+];
+
+function buildLayout(wave, worldW, groundY){
+  var st = LEVEL_STYLE[Math.max(0, Math.min(LEVEL_STYLE.length - 1, (wave || 1) - 1))];
+  var seed = 9001 + (wave || 1)*7919;
+  function rnd(){ seed = (seed*1103515245 + 12345) & 0x7fffffff; return seed/0x7fffffff; }
+  var CLIMB = 170*K;
+  var out = [];
+  var lo = H*0.14, hi = groundY - H*0.10;
+  var x = W*(0.06 + rnd()*0.06);
+  var climb = 0, tierFlip = 0;
+  /* the chain: every platform is within a jetpack climb of the one before it,
+     so the level can rise and fall without ever stranding a deck he cannot
+     get to */
+  var prevY = groundY - H*0.15;
+  while (x < worldW - W*0.08){
+    var tier;
+    if (st.arch === 'steps'){
+      climb += (rnd() < 0.5 ? 1 : -1) * (1 + Math.floor(rnd()*2));
+      climb = Math.max(0, Math.min(st.tiers.length - 1, climb));
+      tier = st.tiers[climb];
+    } else if (st.arch === 'stack'){
+      tier = st.tiers[Math.floor(rnd()*st.tiers.length)];
+    } else if (st.arch === 'pillars'){
+      tier = st.tiers[(tierFlip++ % 2) ? 0 : st.tiers.length - 1];
+      if (rnd() < 0.35) tier = st.tiers[Math.floor(rnd()*st.tiers.length)];
+    } else if (st.arch === 'cranes'){
+      tier = rnd() < 0.55 ? st.tiers[st.tiers.length - 1] : st.tiers[0];
+    } else if (st.arch === 'roofs'){
+      tier = rnd() < 0.6 ? st.tiers[0] : st.tiers[Math.floor(rnd()*st.tiers.length)];
+    } else {
+      tier = st.tiers[Math.floor(rnd()*st.tiers.length)];
+    }
+    var w = W*(st.wMin + rnd()*(st.wMax - st.wMin)) * 0.85;
+    if (st.long && rnd() < st.long) w = W*(st.wMax + 0.10 + rnd()*0.18);
+    if (st.arch === 'pillars' && rnd() < 0.5) w = W*(st.wMin*0.8);
+    var y = groundY - H*tier - (rnd() - 0.5)*H*st.wob;
+    /* keep it within one climb of the last deck, or of the floor if it has
+       been a while since the last one */
+    var ref = Math.min(prevY, groundY);
+    y = Math.max(ref - CLIMB*0.85, Math.min(ref + CLIMB*0.85, y));
+    y = Math.max(lo, Math.min(hi, y));
+    if (x + w > worldW - W*0.04) w = Math.max(W*0.10, worldW - W*0.04 - x);
+    if (w >= W*0.08) out.push({ x:x, y:y, w:w, h:16*K });
+    prevY = y;
+    var gap = W*(st.gapMin + rnd()*(st.gapMax - st.gapMin)) * 0.68;
+    if (w > W*0.34) gap *= 0.7;
+    if (gap > 230) gap = 230;                 /* always jumpable */
+    x += w + gap;
+  }
+  /* a couple of high perches above the route, still one climb from a deck */
+  var perches = 3 + Math.floor(rnd()*3);
+  for (var p2 = 0; p2 < perches; p2++){
+    var px2 = W*0.15 + rnd()*(worldW - W*0.30);
+    var pw2 = W*(0.10 + rnd()*0.10);
+    var nearY = groundY - H*0.15, bestD = 1e9;
+    for (var q2 = 0; q2 < out.length; q2++){
+      var hd2 = Math.abs((out[q2].x + out[q2].w/2) - px2);
+      if (hd2 < bestD){ bestD = hd2; nearY = out[q2].y; }
+    }
+    out.push({ x:px2, y:Math.max(lo*0.8, nearY - CLIMB*0.8), w:pw2, h:16*K });
+  }
+  /* a level with only a handful of decks reads as empty next to the rest, so
+     top up to a floor of twelve with platforms that hang off the route */
+  var guard = 0;
+  while (out.length < 12 && guard++ < 40){
+    var tx = W*0.10 + rnd()*(worldW - W*0.20);
+    var near = out[0], nd = 1e9;
+    for (var q3 = 0; q3 < out.length; q3++){
+      var dd3 = Math.abs((out[q3].x + out[q3].w/2) - tx);
+      if (dd3 < nd){ nd = dd3; near = out[q3]; }
+    }
+    out.push({ x:tx, y:near.y - (rnd() < 0.5 ? 1 : -1)*CLIMB*(0.45 + rnd()*0.35),
+      w:W*(0.10 + rnd()*0.10), h:16*K });
+  }
+  return fixReach(out, groundY, worldW);
+}
+
+/* A layout is only worth anything if he can stand on all of it. The jetpack
+   climbs about 150px on a full tank, so anything higher than that needs a step
+   underneath it: this lowers a stranded platform onto the nearest one it can
+   reach, and pulls apart platforms stacked closer than his own head. */
+function fixReach(list, groundY, worldW){
+  var CLIMB = 170*K, HEAD = 62*K, i, j, pass;
+  list.sort(function(a, b){ return a.x - b.x; });
+  for (pass = 0; pass < 3; pass++){
+    /* stacked too tight to stand in: pull the upper deck up off the lower one */
+    for (i = 0; i < list.length; i++){
+      for (j = i + 1; j < list.length; j++){
+        var ov = Math.min(list[i].x + list[i].w, list[j].x + list[j].w) - Math.max(list[i].x, list[j].x);
+        if (ov < 24*K) continue;
+        var dy = Math.abs(list[i].y - list[j].y);
+        if (dy >= HEAD) continue;
+        var upper = list[i].y < list[j].y ? list[i] : list[j];
+        upper.y -= (HEAD - dy);
+        if (upper.y < H*0.08) upper.y = H*0.08;
+      }
+    }
+    /* walk the route left to right: every deck is within one climb of the one
+       before it, or of the floor, so following the level always gets him there */
+    var prevY = groundY;
+    for (i = 0; i < list.length; i++){
+      var p = list[i];
+      if (p.y < prevY - CLIMB) p.y = prevY - CLIMB*0.85;
+      if (p.y > groundY - 104*K) p.y = groundY - 104*K;   /* headroom over the floor */
+      prevY = p.y;
+    }
+  }
+  return list;
+}
+
 function layoutWorld(){
   G.groundY = H - 88*K;
-  var L = (mapDef(G.wave) || {}).platforms || LAYOUTS[G.arena] || LAYOUTS[0];
-  G.platforms = [];
-  for (var i = 0; i < L.length; i++){
-    G.platforms.push({ x: W*L[i].x, y: G.groundY - H*L[i].y, w: W*L[i].w, h: 16*K });
-  }
+  var segs = 2.2 + Math.min(1.1, ((G.wave || 1) - 1) * 0.055);
+  G.worldW = Math.round(W * segs);
+  G.platforms = buildLayout(G.wave, G.worldW, G.groundY);
+  G.camX = clamp(G.camX || 0, 0, Math.max(0, G.worldW - W));
 }
 function resize(){
   DPR = Math.min(window.devicePixelRatio || 1, DPRCAP);
@@ -1472,7 +1622,7 @@ function resize(){
   CS = K * 1.55;
   layoutWorld();
   SKYC.ok = false;
-  if (G.player){ G.player.x = clamp(G.player.x, 30*K, W-30*K); G.player.y = Math.min(G.player.y, G.groundY); }
+  if (G.player){ G.player.x = clamp(G.player.x, 30*K, Math.max(30*K, G.worldW-30*K)); G.player.y = Math.min(G.player.y, G.groundY); }
 }
 window.addEventListener('resize', resize);
 window.addEventListener('orientationchange', function(){ setTimeout(resize, 120); });
@@ -1589,14 +1739,14 @@ function updateGibs(dt){
       g.vx *= (1 - 6*dt);
       g.rot += g.spin*dt;
       g.spin *= (1 - 5*dt);
-      if (g.x < -80*K || g.x > W + 80*K) G.gibs.splice(i, 1);
+      if (g.x < -80*K || g.x > G.worldW + 80*K) G.gibs.splice(i, 1);
       continue;
     }
     g.vy += GRAV*dt*0.78;
     g.x += g.vx*dt; g.y += g.vy*dt;
     g.vx *= (1 - 0.45*dt);
     g.rot += g.spin*dt;
-    if (g.x < -120*K || g.x > W + 120*K){ G.gibs.splice(i, 1); continue; }
+    if (g.x < -120*K || g.x > G.worldW + 120*K){ G.gibs.splice(i, 1); continue; }
     var gy = groundUnder(g.x, g.y);
     if (g.y >= gy && g.vy > 0){
       g.y = gy;
@@ -1753,7 +1903,7 @@ var WEAPONS = {
 
 function solids(){
   var out = G.platforms.slice();
-  out.push({ x:-40, y:G.groundY, w:W+80, h:H-G.groundY+60 });
+  out.push({ x:-40, y:G.groundY, w:G.worldW+80, h:H-G.groundY+60 });
   return out;
 }
 
@@ -1769,7 +1919,7 @@ function moveX(e, w, h, dt){
     L = e.x - w/2; R = e.x + w/2;
   }
   if (e.x < w/2 + 4*K){ e.x = w/2 + 4*K; if (e.vx < 0) e.vx = 0; }
-  if (e.x > W - w/2 - 4*K){ e.x = W - w/2 - 4*K; if (e.vx > 0) e.vx = 0; }
+  if (e.x > G.worldW - w/2 - 4*K){ e.x = G.worldW - w/2 - 4*K; if (e.vx > 0) e.vx = 0; }
 }
 
 function moveY(e, w, h, dt){
@@ -1944,6 +2094,28 @@ function spawnZombie(type){
   var d = ZT[type] || ZT.runner;
   var left = Math.random() < 0.5;
   var isBoss = type === 'boss' || type === 'tyrant';
+  /* Where it comes in. The boss walks in on the floor at the edge of the view;
+     everything else arrives at the edge too, but more often than not on a
+     platform out there, so moving forward is how he meets them and the level
+     is not one flat shooting gallery. */
+  var edgeX = left ? G.camX - 30*K : G.camX + W + 30*K;
+  var spawnX = isBoss ? (G.camX + (left ? W*0.1 : W*0.9)) : edgeX;
+  var spawnY = isBoss ? G.groundY : G.groundY - Math.random()*H*0.30;
+  if (!isBoss && G.platforms && G.platforms.length && Math.random() < 0.62){
+    var best = null, bestD = 1e9, ti;
+    for (ti = 0; ti < 6; ti++){
+      var cand = G.platforms[Math.floor(Math.random()*G.platforms.length)];
+      var dd2 = Math.abs((cand.x + cand.w/2) - edgeX);
+      if (dd2 < bestD){ bestD = dd2; best = cand; }
+    }
+    /* only a platform that is out of view (or right at its edge), so nothing
+       pops into existence in front of him */
+    var offView = best && (best.x + best.w < G.camX + W*0.06 || best.x > G.camX + W*0.94);
+    if (best && offView && bestD < W*1.2){
+      spawnX = best.x + 12*K + Math.random()*Math.max(1, best.w - 24*K);
+      spawnY = best.y;
+    }
+  }
   var z = {
     type: type, boss: isBoss,
     beh: d.beh || 'walk', shieldHp: d.shield || 0,
@@ -1954,8 +2126,8 @@ function spawnZombie(type){
     hangT: 0, dropped: false, landed: false, seed: Math.random()*6.28,
     buffSpeed: 0, buffArmor: 0, baseSpeed: d.speed,
     heavy: d.heavy || 0, armor: d.armor || 1,
-    x: isBoss ? (left ? W*0.1 : W*0.9) : (left ? -30*K : W + 30*K),
-    y: isBoss ? G.groundY : G.groundY - Math.random()*H*0.30,
+    x: spawnX,
+    y: spawnY,
     vx: 0, vy: 0, onGround: false,
     dir: left ? 1 : -1, walk: Math.random(),
     hp: isBoss ? (58 + G.wave*7) : d.hp,
@@ -1993,6 +2165,7 @@ function startGame(startLevel){
   G.arena = levelDef(lvl0).arena;
   makeScenery(G.arena);
   buildWave(lvl0);
+  G.camX = clamp(G.player.x - W*0.5, 0, Math.max(0, G.worldW - W));
   G.tut = (SAVE.tutorial || lvl0 > 1) ? 9 : 0;
   G.tutT = 0;
 }
@@ -2136,7 +2309,7 @@ function updatePlayer(dt){
     var rx = R.x - R.ox, ry = R.y - R.oy;
     if (rx*rx + ry*ry > (10*K)*(10*K)) p.aim = Math.atan2(ry, rx);
   } else if (m.used){
-    p.aim = Math.atan2(m.y - (p.y - 30*CS), m.x - p.x);
+    p.aim = Math.atan2(m.y - (p.y - 30*CS), (m.x + G.camX) - p.x);
   }
 
   /* ---- fire ---- */
@@ -2216,7 +2389,7 @@ function enemyChase(z, dt, dx, spMul, noContact, i){
   moveX(z, z.w, z.h, dt);
   moveY(z, z.w, z.h, dt);
   if (!noContact) enemyTouch(z);
-  if (z.y > H + 200*K || z.x < -240*K || z.x > W + 240*K){ G.zombies.splice(i, 1); return false; }
+  if (z.y > H + 200*K || z.x < -240*K || z.x > G.worldW + 240*K){ G.zombies.splice(i, 1); return false; }
   return true;
 }
 
@@ -2233,7 +2406,7 @@ function flyTick(z, dt, dx, dy, i){
   if (z.y < H*0.08) z.y = H*0.08;
   if (z.vx !== 0) z.walk += dt * 3.2;
   enemyTouch(z);
-  if (z.x < -240*K || z.x > W + 240*K) G.zombies.splice(i, 1);
+  if (z.x < -240*K || z.x > G.worldW + 240*K) G.zombies.splice(i, 1);
 }
 
 /* burrower: runs, then digs under the ground and comes up next to him */
@@ -2279,7 +2452,7 @@ function dashTick(z, dt, dx, dy, i){
     z.walk += dt*6;
     if (Math.random() < 0.6) spark(z.x - z.dir*8*K, z.y - 20*K, 1, '#ffd9a8', 70);
     enemyTouch(z);
-    if (z.x < -240*K || z.x > W + 240*K) G.zombies.splice(i, 1);
+    if (z.x < -240*K || z.x > G.worldW + 240*K) G.zombies.splice(i, 1);
     return;
   }
   if (!enemyChase(z, dt, dx, 0.72, false, i)) return;
@@ -2313,7 +2486,7 @@ function shootTick(z, dt, dx, dy, i){
   moveX(z, z.w, z.h, dt);
   moveY(z, z.w, z.h, dt);
   enemyTouch(z);
-  if (z.y > H + 200*K || z.x < -240*K || z.x > W + 240*K) G.zombies.splice(i, 1);
+  if (z.y > H + 200*K || z.x < -240*K || z.x > G.worldW + 240*K) G.zombies.splice(i, 1);
 }
 
 /* howler / warden: hangs back and pulses a buff onto everything near it */
@@ -2344,7 +2517,7 @@ function auraTick(z, dt, dx, dy, i){
   moveX(z, z.w, z.h, dt);
   moveY(z, z.w, z.h, dt);
   enemyTouch(z);
-  if (z.y > H + 200*K || z.x < -240*K || z.x > W + 240*K) G.zombies.splice(i, 1);
+  if (z.y > H + 200*K || z.x < -240*K || z.x > G.worldW + 240*K) G.zombies.splice(i, 1);
 }
 
 /* widow: hangs above him, then lets go and lands on his head */
@@ -2361,7 +2534,7 @@ function dropTick(z, dt, dx, dy, i){
       z.vy = 560*K;
       sfxLeap();
     }
-    if (z.x < -240*K || z.x > W + 240*K) G.zombies.splice(i, 1);
+    if (z.x < -240*K || z.x > G.worldW + 240*K) G.zombies.splice(i, 1);
     return;
   }
   if (!z.landed){
@@ -2408,7 +2581,7 @@ function blinkTick(z, dt, dx, dy, i){
     G.rings.push({ x:z.x, y:z.y - 24*K, r:2*K, max:40*K, t:0, dur:0.26, col:'rgba(140,240,240,0.6)' });
     spark(z.x, z.y - 24*K, 8, '#a8f0f0', 160);
     z.x += clamp(dx, -150*K, 150*K);
-    z.x = clamp(z.x, 24*K, W - 24*K);
+    z.x = clamp(z.x, 24*K, G.worldW - 24*K);
     G.rings.push({ x:z.x, y:z.y - 24*K, r:2*K, max:40*K, t:0, dur:0.26, col:'rgba(140,240,240,0.6)' });
     spark(z.x, z.y - 24*K, 8, '#a8f0f0', 160);
   }
@@ -2441,6 +2614,23 @@ function deathSplit(z){
 }
 
 function updateZombies(dt){
+  /* An enemy left far behind is picked up and put back in at the edge of the
+     view, so a wave can never be stranded behind him: walking forward keeps
+     meeting them instead of having to walk back for the last one. Both ends of
+     that jump are off screen, and a ring marks the arrival. */
+  for (var qj = 0; qj < G.zombies.length; qj++){
+    var qz = G.zombies[qj];
+    if (qz.boss || qz.dying) continue;
+    if (qz.x < G.camX - W*1.3){
+      qz.x = G.camX + W + 40*K; qz.y = G.groundY - Math.random()*H*0.12;
+      qz.vx = 0; qz.vy = 0; qz.onGround = false;
+      G.rings.push({ x:qz.x, y:qz.y, r:2*K, max:26*K, t:0, dur:0.3, col:'rgba(190,160,255,0.55)' });
+    } else if (qz.x > G.camX + W*2.3){
+      qz.x = G.camX - 40*K; qz.y = G.groundY - Math.random()*H*0.12;
+      qz.vx = 0; qz.vy = 0; qz.onGround = false;
+      G.rings.push({ x:qz.x, y:qz.y, r:2*K, max:26*K, t:0, dur:0.3, col:'rgba(190,160,255,0.55)' });
+    }
+  }
   var p = G.player;
   for (var i = G.zombies.length - 1; i >= 0; i--){
     var z = G.zombies[i];
@@ -2633,7 +2823,7 @@ function updateZombies(dt){
       hurtPlayer(z.dmg, z.x);
     }
 
-    if (z.y > H + 200*K || z.x < -200*K || z.x > W + 200*K) G.zombies.splice(i, 1);
+    if (z.y > H + 200*K || z.x < -200*K || z.x > G.worldW + 200*K) G.zombies.splice(i, 1);
   }
 
   /* separation */
@@ -2726,7 +2916,7 @@ function bossTick(z, dt, dx, dy, idx){
     hurtPlayer(z.dmg, z.x);
   }
 
-  if (z.y > H + 200*K || z.x < -240*K || z.x > W + 240*K) G.zombies.splice(idx, 1);
+  if (z.y > H + 200*K || z.x < -240*K || z.x > G.worldW + 240*K) G.zombies.splice(idx, 1);
 }
 
 function slamBoss(z){
@@ -2869,7 +3059,7 @@ function updateBullets(dt){
 
     b.x = nx; b.y = ny;
     b.life -= dt;
-    if (hitSomething || b.life <= 0 || b.x < -40 || b.x > W+40 || b.y < -60 || b.y > H+40){
+    if (hitSomething || b.life <= 0 || b.x < -40 || b.x > G.worldW+40 || b.y < -60 || b.y > H+40){
       G.bullets.splice(i, 1);
     }
   }
@@ -2937,7 +3127,7 @@ function dropWeapon(x, y){
     if (['smg','shotgun'][i] !== cur) opts.push(['smg','shotgun'][i]);
   }
   var w = opts[Math.floor(Math.random()*opts.length)] || 'smg';
-  G.pickups.push({ x:clamp(x, 30*K, W-30*K), y:groundUnder(x, y), weapon:w, t:0, life:18 });
+  G.pickups.push({ x:clamp(x, 30*K, Math.max(30*K, G.worldW-30*K)), y:groundUnder(x, y), weapon:w, t:0, life:18 });
   if (G.pickups.length > 3) G.pickups.shift();
 }
 
@@ -3098,7 +3288,7 @@ function update(dt){
       pl.vx *= (1 - 2.4*dt);
       var gy3 = groundUnder(pl.x, pl.y);
       if (pl.y > gy3){ pl.y = gy3; pl.vy = 0; pl.vx *= 0.25; }
-      pl.x = clamp(pl.x, 20*K, W - 20*K);
+      pl.x = clamp(pl.x, 20*K, G.worldW - 20*K);
     }
     return;
   }
@@ -3114,6 +3304,17 @@ function update(dt){
   if (G.toast <= 0 && G.toastQ && G.toastQ.length){ G.toastText = G.toastQ.shift(); G.toast = 1.9; }
 
   updatePlayer(dt);
+
+  /* the camera: follows him with a little lag, never past the ends of the
+     world. Everything physical lives in world coordinates; only drawing and
+     the HUD care where the camera is. */
+  if (G.player){
+    var camWant = clamp(G.player.x - W*0.5, 0, Math.max(0, G.worldW - W));
+    G.camX += (camWant - G.camX) * Math.min(1, dt*7);
+    if (G.camX < 0) G.camX = 0;
+    if (G.camX > G.worldW - W) G.camX = Math.max(0, G.worldW - W);
+  }
+
   updateZombies(dt);
   updateBullets(dt);
   updatePickups(dt);
@@ -3368,16 +3569,16 @@ function makeScenery(idx){
   var x, w;
 
   /* far skyline: tall blocks */
-  x = -260;
-  while (x < 2200){
+  x = -700;
+  while (x < 2600){
     w = 50 + rnd()*110;
     FAR.push({ x:x, w:w, h: 70 + rnd()*200, t:rnd(), ant: rnd() < 0.18, seed: rnd() });
     x += w + 18 + rnd()*44;
   }
 
   /* mid layer: the arena's own structures */
-  x = -240;
-  while (x < 2200){
+  x = -700;
+  while (x < 2600){
     if (A.style === 'docks'){
       var crane = rnd() < 0.45;
       w = crane ? 16 + rnd()*10 : 46 + rnd()*58;
@@ -3413,8 +3614,8 @@ function makeScenery(idx){
   /* a tall back skyline: the real maps are full of structure from top to
      bottom, so the drawn arenas get one too */
   TALL = [];
-  x = -200;
-  while (x < 2200){
+  x = -700;
+  while (x < 2600){
     w = 60 + rnd()*130;
     TALL.push({ x:x, w:w, h: H*0.30 + rnd()*H*0.46, seed: rnd(), lit: rnd() });
     x += w + 10 + rnd()*40;
@@ -3633,8 +3834,8 @@ function drawMidLayer(A, cw){
 
 function buildSkyCache(){
   var A = arena();
-  var cw = Math.ceil(W*1.45), ch = Math.ceil(H);
-  var pad = Math.ceil(W*0.22);
+  var cw = Math.ceil(W*2.4), ch = Math.ceil(H);
+  var pad = Math.ceil(W*0.7);
   var real = ctx;
 
   /* the flat sky, the horizon glow and the stars never change, so they
@@ -3846,9 +4047,17 @@ function drawMapBg(){
   if (!img || !img.width) return false;
   var ff = m.floorFrac || 0.86;
   var iw = img.width, ih = img.height;
-  var sc2 = Math.max(W/iw, G.groundY/(ff*ih), (H - G.groundY)/((1 - ff)*ih));
+  /* the picture is a backdrop, not the level: it is fitted a little wider than
+     the screen and drifts at a fraction of the camera, so the floor, the
+     platforms and the player all move in front of it and it reads as depth
+     instead of wallpaper stuck to the glass. */
+  var sc2 = Math.max((W*1.12)/iw, H/ih, G.groundY/(ff*ih), (H - G.groundY)/((1 - ff)*ih));
   var dw = iw*sc2, dh = ih*sc2;
-  ctx.drawImage(img, (W - dw)/2, G.groundY - ff*ih*sc2, dw, dh);
+  var slack = Math.max(0, dw - W);
+  var shift = Math.min(G.camX*0.10, slack);
+  var bx = -shift;
+  ctx.drawImage(img, bx, G.groundY - ff*ih*sc2, dw, dh);
+  if (bx + dw < W) ctx.drawImage(img, bx + dw, G.groundY - ff*ih*sc2, dw, dh);
   return true;
 }
 
@@ -3870,10 +4079,14 @@ function drawSky(){
     ctx.fillRect(sx3, sy3, 1.6, 1.6);
   }
 
-  var px = (G.player ? G.player.x : W/2);
-  var mx = px - W/2;
-  ctx.drawImage(SKYC.far, -SKYC.padF - mx*0.10, 0);
-  ctx.drawImage(SKYC.mid, -SKYC.padM - mx*0.26, 0);
+  /* parallax comes from the camera: the far skyline drifts slowest, the near
+     one faster, and the level in front of them at full speed. Each shift is
+     capped at the slack built into its canvas, so the layers can never run
+     out of picture however wide the level is. */
+  var shiftF = Math.min(G.camX*0.18, SKYC.far.width - W);
+  var shiftM = Math.min(G.camX*0.45, SKYC.mid.width - W);
+  ctx.drawImage(SKYC.far, -SKYC.padF - shiftF, 0);
+  ctx.drawImage(SKYC.mid, -SKYC.padM - shiftM, 0);
 }
 
 function drawGround(){
@@ -3887,7 +4100,7 @@ function drawGround(){
     shg.addColorStop(0, 'rgba(0,0,0,0.34)');
     shg.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = shg;
-    ctx.fillRect(0, G.groundY - 6*K, W, 32*K);
+    ctx.fillRect(0, G.groundY - 6*K, G.worldW, 32*K);
 
     if (G.state !== 'title'){
       var sheen = ctx.createLinearGradient(0, G.groundY, 0, G.groundY + 62*K);
@@ -3895,10 +4108,10 @@ function drawGround(){
       sheen.addColorStop(0.45, 'rgba(90,150,190,0.05)');
       sheen.addColorStop(1, 'rgba(60,110,150,0)');
       ctx.fillStyle = sheen;
-      ctx.fillRect(0, G.groundY, W, 62*K);
+      ctx.fillRect(0, G.groundY, G.worldW, 62*K);
 
       ctx.fillStyle = 'rgba(150,225,255,0.30)';
-      ctx.fillRect(0, G.groundY, W, 1.4*K);
+      ctx.fillRect(0, G.groundY, G.worldW, 1.4*K);
       drawPlatforms(A);
     }
     return;
@@ -3907,15 +4120,15 @@ function drawGround(){
   g.addColorStop(0, A.gnd[0]);
   g.addColorStop(1, A.gnd[1]);
   ctx.fillStyle = g;
-  ctx.fillRect(0, G.groundY, W, H - G.groundY);
+  ctx.fillRect(0, G.groundY, G.worldW, H - G.groundY);
   ctx.fillStyle = A.edge;
-  ctx.fillRect(0, G.groundY, W, 1.6*K);
+  ctx.fillRect(0, G.groundY, G.worldW, 1.6*K);
   ctx.fillStyle = A.edge2;
-  ctx.fillRect(0, G.groundY + 3*K, W, 1*K);
+  ctx.fillRect(0, G.groundY + 3*K, G.worldW, 1*K);
   ctx.strokeStyle = A.grid;
   ctx.lineWidth = 1;
   ctx.beginPath();
-  for (var x = 0; x < W; x += 34*K){ ctx.moveTo(x, G.groundY + 6*K); ctx.lineTo(x - 22*K, H); }
+  for (var x = 0; x < G.worldW; x += 34*K){ ctx.moveTo(x, G.groundY + 6*K); ctx.lineTo(x - 22*K, H); }
   ctx.stroke();
 
   if (G.state === 'title') return;
@@ -4350,7 +4563,10 @@ function drawAim(){
   var d = 150*K;
   var ax = p.x + Math.cos(p.aim)*d;
   var ay = (p.y - 30*CS) + Math.sin(p.aim)*d;
-  if (ax < 10 || ax > W - 10 || ay < 82*K || ay > H - 10) return;
+  var asx = ax - G.camX;
+  if (asx < 10 || asx > W - 10 || ay < 82*K || ay > H - 10) return;
+  ctx.save();
+  ctx.translate(-G.camX, 0);
   ctx.globalAlpha = 0.42;
   ctx.strokeStyle = 'rgba(198,220,255,0.95)';
   ctx.lineWidth = 1.2;
@@ -4358,6 +4574,7 @@ function drawAim(){
   ctx.fillStyle = 'rgba(225,238,255,0.95)';
   ctx.beginPath(); ctx.arc(ax, ay, 1.4*K, 0, Math.PI*2); ctx.fill();
   ctx.globalAlpha = 1;
+  ctx.restore();
 }
 
 /* low health: the edges of the screen pulse red, so he can feel he is nearly
@@ -5182,8 +5399,14 @@ function draw(){
   ctx.save();
   if (G.settings.shake && G.shake > 0.3) ctx.translate((Math.random()-0.5)*G.shake, (Math.random()-0.5)*G.shake);
   drawSky();
+  /* the floor and the platforms are part of the world, so they scroll */
+  ctx.save();
+  ctx.translate(-G.camX, 0);
   drawGround();
+  ctx.restore();
   drawAtmosphere();
+  ctx.save();
+  ctx.translate(-G.camX, 0);
   drawRings();
   drawPools();
   drawCorpses();
@@ -5196,6 +5419,7 @@ function draw(){
   drawPlayer();
   drawPickups();
   drawParts();
+  ctx.restore();
   drawForeground();
   ctx.restore();
 
@@ -5294,6 +5518,11 @@ canvas.addEventListener('pointercancel', endPointer);
 window.addEventListener('blur', function(){
   G.in.left.on = false; G.in.right.on = false; G.in.mouse.down = false;
   G.in.keys.left = false; G.in.keys.right = false; G.in.keys.up = false;
+  /* PORT cycle 45: losing focus is not always the app being hidden - the
+     notification shade, an incoming call banner or another window all fire
+     blur but not visibilitychange, and the run kept going while he could not
+     see or touch it. A live run pauses here too. */
+  if (G.state === 'play') doButton('pause');
 });
 document.addEventListener('visibilitychange', function(){
   if (document.hidden && G.state === 'play') doButton('pause');
@@ -5637,7 +5866,8 @@ if (Q.get('debug')){
   window.NIGHT_STEP = function(dt){ update(dt); draw(); };
   window.NIGHT_UPDATE = function(dt){ update(dt); };
   window.NIGHT_QUALITY = function(){ return { dprcap:DPRCAP, pfx:PFX, dpr:(window.devicePixelRatio||1) }; };
-  window.NIGHT_FNS = { buildWave:buildWave, spawnZombie:spawnZombie, dropWeapon:dropWeapon, equip:equip,
+  window.NIGHT_AUDIO = function(){ return { ac:!!AC, limiter:!!LIM, gain:(MASTER ? MASTER.gain.value : null) }; };
+  window.NIGHT_FNS = { buildWave:buildWave, buildLayout:buildLayout, fixReach:fixReach, spawnZombie:spawnZombie, dropWeapon:dropWeapon, equip:equip,
     draw:draw, uiButtons:uiButtons, doButton:doButton, startGame:startGame, winGame:winGame,
     drawSky:drawSky, drawGround:drawGround, drawAtmosphere:drawAtmosphere, drawForeground:drawForeground,
     drawZombies:drawZombies, drawHUD:drawHUD, drawParts:drawParts, drawRings:drawRings, drawPlayer:drawPlayer,
