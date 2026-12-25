@@ -438,7 +438,7 @@ function drawZombieSprite(cx, cy, s, type, o){
   else if (type === 'thrower') drawThrowerBody(u, T, sw, lunge, throwing);
   else if (type === 'spitter') drawSpitterBody(u, T, sw, lunge, o.spitWind || 0);
   else if (type === 'leaper') drawLeaperBody(u, T, sw, lunge, o.crouch || 0, o.pounce || 0);
-  else if (BODY[type]) drawNewBody(u, T, BODY[type], sw, lunge, { wind: o.wind || 0 });
+  else if (BODY[type]) drawNewBody(u, T, BODY[type], sw, lunge, { wind: o.wind || 0, plate: o.plate });
   else drawRunnerBody(u, T, sw, lunge);
 
   ctx.restore();
@@ -457,6 +457,30 @@ function drawZombieSprite(cx, cy, s, type, o){
 /* paint one enemy: cached pose, then the cheap live bits */
 function drawEnemy(z){
   var u = CS;
+  /* CYCLE 78: a burrower under the ground looked exactly like one standing on
+     it - same pose, same place - while every bullet went straight through it.
+     It now sinks into the floor as it digs and dims as it goes, so what he can
+     see matches what he can hit. */
+  var sunk = (z.type === 'burrower' && z.sink > 0) ? Math.min(1, z.sink) : 0;
+  if (sunk > 0.15){
+    /* the ridge of earth it pushes up, so he can see where it is going */
+    ctx.fillStyle = 'rgba(126,101,64,0.6)';
+    ctx.beginPath();
+    ctx.ellipse(z.x, G.groundY - 1, 15*u*(0.65 + 0.35*sunk), 4.5*u, 0, 0, Math.PI*2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(168,138,92,0.45)';
+    ctx.beginPath();
+    ctx.ellipse(z.x - 3*u, G.groundY - 3*u, 9*u*(0.6 + 0.4*sunk), 3*u, 0, 0, Math.PI*2);
+    ctx.fill();
+  }
+  if (sunk > 0){
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(z.x - 70*u, -3000, 140*u, G.groundY + 3000);
+    ctx.clip();
+    ctx.translate(0, sunk*46*u);
+    ctx.globalAlpha = Math.max(0.10, 1 - 0.80*sunk);
+  }
   var qw = Math.round((z.walk % 1) * 16) % 16;
   var ql = Math.round(Math.min(1, z.lunge) * 3);
   var qt = z.throwState === 1 ? Math.max(1, Math.round((1 - z.throwT/0.55) * 3)) : 0;
@@ -464,10 +488,13 @@ function drawEnemy(z){
   var qc = Math.round((z.crouch ? Math.min(1, z.crouch/0.42) : 0) * 3);
   var qp = z.pounce ? 1 : 0;
 
-  if (ART[z.type]){ drawZombieSprite(z.x, z.y, u, z.type, { dir:z.dir, walk:z.walk }); return; }
+  if (ART[z.type]){ drawZombieSprite(z.x, z.y, u, z.type, { dir:z.dir, walk:z.walk }); if (sunk > 0) ctx.restore(); return; }
 
   var qwd = Math.round(Math.min(1, (z.wind || 0)/0.45) * 3);
-  var img = zombieFrame(z.type, qw, ql, qt, qs, qc, qp, qwd);
+  /* CYCLE 81: a broken plate is a different sprite, so the shielder stops
+     looking armoured the moment the plate is gone */
+  var qz = (z.shieldHp > 0) ? 1 : 0;
+  var img = zombieFrame(z.type, qw, ql, qt, qs, qc, qp, qwd, qz);
   ctx.save();
   ctx.translate(z.x, z.y);
   if (z.dying) ctx.rotate(z.dir * Math.min(1.5, z.deathT * 3.4));
@@ -485,6 +512,7 @@ function drawEnemy(z){
     ctx.fill();
     ctx.globalAlpha = 1;
   }
+  if (sunk > 0) ctx.restore();
 }
 
 /* runner: thin, hunched forward, arms trailing behind */
@@ -881,10 +909,10 @@ function drawNewBody(u, T, B, sw, lunge, o){
   else if (B.pose === 'hover'){ drawHoverBody(uu, T, B, sw, lunge); }
   else if (B.pose === 'hang'){ drawHangBody(uu, T, B, sw, lunge); }
   else if (B.pose === 'sack'){ drawSackBody(uu, T, B); }
-  else { drawBipedBody(uu, T, B, sw, lunge, lean, fat, thin, wind); }
+  else { drawBipedBody(uu, T, B, sw, lunge, lean, fat, thin, wind, o.plate); }
 }
 
-function drawBipedBody(u, T, B, sw, lunge, lean, fat, thin, wind){
+function drawBipedBody(u, T, B, sw, lunge, lean, fat, thin, wind, plate){
   var tw = 5.4*u*fat*thin, th = 17*u;
   var hipY = -15*u, footY = -1.4*u;
 
@@ -935,7 +963,7 @@ function drawBipedBody(u, T, B, sw, lunge, lean, fat, thin, wind){
   limb(2.4*u, -27*u, 7*u, -23*u, 1.9*u, 1.6*u, T.skin);
   limb(7*u, -23*u, 10.5*u, -18.5*u, 1.6*u, 1.3*u, T.skin);
 
-  drawGear(u, T, B, 0, -1);
+  drawGear(u, T, B, 0, -1, plate);
 }
 
 function drawCrawlBody(u, T, B, sw, lunge, wind){
@@ -1100,10 +1128,27 @@ function drawSackBody(u, T, B){
   ctx.beginPath(); ctx.ellipse(0, -33*u, 5.4*u, 4.6*u, 0, 0, Math.PI*2); ctx.fill();
 }
 
-function drawGear(u, T, B, hipY, dir){
+function drawGear(u, T, B, hipY, dir, plate){
   var g = B.gear;
   if (!g) return;
-  if (g === 'shield'){
+  if (g === 'shield' && plate === 0){
+    /* CYCLE 81: the plate took six shots and then vanished with the same spark
+       every other shot made, so a shielder read as unkillable from the front
+       and there was no way to tell it was open. Now it breaks visibly: what is
+       left is the strap and two bits of scrap still gripped in the hand. */
+    ctx.fillStyle = 'rgba(52,62,70,0.9)';
+    ctx.fillRect(5.2*u, -30*u, 1.3*u, 9*u);
+    ctx.fillStyle = 'rgba(120,132,142,0.9)';
+    ctx.beginPath();
+    ctx.moveTo(6.2*u, -26*u); ctx.lineTo(9.6*u, -27.6*u);
+    ctx.lineTo(9.1*u, -24.2*u); ctx.closePath(); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(6.0*u, -19*u); ctx.lineTo(8.9*u, -17.4*u);
+    ctx.lineTo(6.6*u, -15.6*u); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(20,26,30,0.8)';
+    ctx.lineWidth = 0.7*u;
+    ctx.stroke();
+  } else if (g === 'shield'){
     /* a slab of scrap held in front, which is what stops the bullets */
     ctx.fillStyle = 'rgba(120,132,142,0.95)';
     rr(5.5*u, -31*u, 4.2*u, 22*u, 1.2*u);
@@ -1202,8 +1247,9 @@ function drawGear(u, T, B, hipY, dir){
    this size. */
 var ATL = {}, ATL_N = 0, ATL_MAX = 420;
 
-function zombieFrame(type, qw, ql, qt, qs, qc, qp, qwd){
-  var key = type + '|' + qw + '|' + ql + '|' + qt + '|' + qs + '|' + qc + '|' + qp + '|' + qwd + '|' + CS.toFixed(2);
+function zombieFrame(type, qw, ql, qt, qs, qc, qp, qwd, qz){
+  if (qz === undefined) qz = 1;
+  var key = type + '|' + qw + '|' + ql + '|' + qt + '|' + qs + '|' + qc + '|' + qp + '|' + qwd + '|' + qz + '|' + CS.toFixed(2);
   var c = ATL[key];
   if (c) return c;
   var u = CS;
@@ -1214,7 +1260,7 @@ function zombieFrame(type, qw, ql, qt, qs, qc, qp, qwd){
   ctx = g;
   drawZombieSprite(28*u, 78*u, u, type, {
     dir:1, walk: qw/16, lunge: ql/3, throwT: qt/3,
-    spitWind: qs/3, crouch: qc/3, pounce: qp, wind: (qwd||0)/3, noFlash:true
+    spitWind: qs/3, crouch: qc/3, pounce: qp, wind: (qwd||0)/3, plate: qz, noFlash:true
   });
   ctx = real;
   if (ATL_N > ATL_MAX){ ATL = {}; ATL_N = 0; }
@@ -1289,7 +1335,7 @@ function newPlayer(){
     x: W*0.5, y: G.groundY, vx:0, vy:0, onGround:true,
     dir:1, aim:0, walk:0, hp:100, maxHp:100,
     weapon:'rifle', mag:14, magSize:14, reloadT:0, reloadMax:1.15, reloading:false, fireT:0,
-    thrust:false, fuel:100, hurtT:0, invuln:0, flash:0, recoil:0, alive:true,
+    thrust:false, fuel:100, jetT:0, glideT:0, gravMul:1, hurtT:0, invuln:0, flash:0, recoil:0, alive:true,
     wasGround:true, landVy:0, deathT:0
   };
 }
@@ -1445,6 +1491,8 @@ function sfxBossRoar(){
 function sfxBossWind(){ tone(180, 0.55, 'sawtooth', 0.035, 640); noiseHit(0.5, 500, 1800, 2.5, 0.12); }
 function sfxSlam(){ noiseHit(0.30, 700, 70, 0.8, 0.42, 'lowpass'); tone(52, 0.28, 'sine', 0.09, 34); }
 function sfxSpit(){ noiseHit(0.13, 1500, 420, 2.2, 0.22); tone(420, 0.1, 'sawtooth', 0.022, 180); }
+/* CYCLE 81: metal giving way, not another bullet ping */
+function sfxPlateBreak(){ noiseHit(0.16, 2400, 700, 3.2, 0.24); tone(1520, 0.14, 'square', 0.028, 760); tone(880, 0.22, 'triangle', 0.022, 460, 0.02); }
 function sfxLeap(){ tone(320, 0.14, 'triangle', 0.04, 760); noiseHit(0.1, 800, 1400, 2, 0.1); }
 function sfxHeart(){ tone(46, 0.10, 'sine', 0.075, 40); tone(40, 0.12, 'sine', 0.05, 34, 0.16); }
 
@@ -1923,8 +1971,12 @@ function moveX(e, w, h, dt){
 }
 
 function moveY(e, w, h, dt){
-  e.vy += GRAV*dt;
-  if (e.vy > 1500*K) e.vy = 1500*K;
+  /* CYCLE 82: a body can ask for lighter gravity for a moment (the player's
+     glide after the jet is released); everything else falls at the old rate */
+  var gm = (e.gravMul === undefined) ? 1 : e.gravMul;
+  e.vy += GRAV*gm*dt;
+  var term = gm < 1 ? 210*K : 1500*K;
+  if (e.vy > term) e.vy = term;
   e.y += e.vy*dt;
   e.onGround = false;
   var L = e.x - w/2, R = e.x + w/2, T = e.y - h, B = e.y;
@@ -2263,27 +2315,53 @@ function updatePlayer(dt){
   var ax = 0;
   if (L.on){
     var dx = L.x - L.ox, dy = L.y - L.oy;
-    if (Math.abs(dx) > 8*K) ax = clamp(dx / (46*K), -1, 1);
+    /* CYCLE 82: the left stick only had 46px of throw, which is a nudge of a
+       thumb, so nearly every push was already full speed and there was no slow
+       walk at all. It is 76px now, and the curve keeps the first part of the
+       push slow instead of jumping to the top. */
+    if (Math.abs(dx) > 8*K){
+      ax = clamp(dx / (88*K), -1, 1);
+      ax = (ax < 0 ? -1 : 1) * Math.pow(Math.abs(ax), 1.25);
+    }
   }
   if (keys.left) ax -= 1;
   if (keys.right) ax += 1;
   ax = clamp(ax, -1, 1);
 
-  var accel = p.onGround ? 2400*K : 1500*K;
+  /* CYCLE 82: full speed used to arrive in a tenth of a second and the top
+     was 235. Softer ramp, a little less top end. */
+  var accel = p.onGround ? 1550*K : 1150*K;
   if (ax !== 0){ p.vx += ax * accel * dt; }
-  else { p.vx *= p.onGround ? (1 - 9*dt) : (1 - 1.6*dt); }
-  var maxV = 235*K;
+  else { p.vx *= p.onGround ? (1 - 10*dt) : (1 - 1.8*dt); }
+  var maxV = 215*K;
+  /* CYCLE 82: the size of the push sets the top speed. Every push used to
+     accelerate up to the same 215 however gently the thumb moved, so there was
+     no slow walk and a small touch turned into a sprint a moment later. */
+  if (ax !== 0){
+    var lim = maxV * Math.max(0.16, Math.abs(ax));
+    if (Math.abs(p.vx) > lim) p.vx += (p.vx > 0 ? -1 : 1) * Math.min(Math.abs(p.vx) - lim, 1800*K*dt);
+  }
   p.vx = clamp(p.vx, -maxV, maxV);
   if (Math.abs(p.vx) < 3*K && ax === 0) p.vx = 0;
 
   /* ---- jetpack ---- */
-  var wantJet = keys.up || (L.on && (L.y - L.oy) < -22*K);
+  /* CYCLE 82: the jet used to come on 11px above where the thumb landed, so a
+     slightly diagonal push lit it by accident and a small move let it go */
+  var wantJet = keys.up || (L.on && (L.y - L.oy) < -32*K);
+  var wasThrust = p.thrust;
   p.thrust = false;
   if (wantJet && p.fuel > 0){
+    p.jetT = (p.jetT || 0) + dt;
     p.vy -= 2900*K*dt;
-    if (p.vy < -430*K) p.vy = -430*K;
+    /* CYCLE 82: the climb hit its top speed in the first tenth of a second, so
+       the jet was either off or at full bore. The top of the rise now builds
+       over the first third of a second: a tap is a small lift, a hold is the
+       full climb, and the jet speed is his to control. */
+    var cap = (200 + 210*Math.min(1, p.jetT/0.30))*K;
+    if (p.vy < -cap) p.vy = -cap;
     p.fuel = Math.max(0, p.fuel - 42*dt);
     p.thrust = true;
+    p.glideT = 0;
     if (Math.random() < 0.7){
       G.parts.push({ x:p.x - 6*K + Math.random()*12*K, y:p.y - 20*K,
         vx:(Math.random()-0.5)*60*K, vy:(120 + Math.random()*160)*K,
@@ -2293,6 +2371,19 @@ function updatePlayer(dt){
   } else if (!wantJet){
     p.fuel = Math.min(100, p.fuel + (p.onGround ? 34 : 20)*dt);
   }
+  if (!p.thrust) p.jetT = Math.max(0, (p.jetT || 0) - dt*3);
+  /* CYCLE 82: letting go of the jet dropped him like a stone the same frame,
+     and a held run out of fuel did the same. Letting go now starts a short
+     glide - a quarter of gravity and a slow fall - so the release is a float
+     down instead of a fall. */
+  if (wasThrust && !p.thrust && !p.onGround && p.vy < 40*K) p.glideT = 0.50;
+  if (p.glideT > 0){
+    p.glideT = Math.max(0, p.glideT - dt);
+    if (p.onGround || p.thrust) p.glideT = 0;
+  }
+  /* the glide only softens the way down; letting go still ends the climb at
+     the same rate it always did, so the jet answers the thumb */
+  p.gravMul = (p.glideT > 0 && p.vy > 0) ? 0.28 : 1;
 
   moveX(p, 13*CS, 44*CS, dt);
   moveY(p, 13*CS, 44*CS, dt);
@@ -2347,6 +2438,11 @@ function updatePlayer(dt){
 function hurtPlayer(dmg, fromX){
   var p = G.player;
   if (p.invuln > 0 || G.state !== 'play') return;
+  /* CYCLE 80: the level is over, so nothing can take a life off him. A bomb
+     still in the air when the last enemy died used to land during the LEVEL
+     CLEAR beat - 14 damage out of a run he had just won, with nothing left to
+     fight and the banner already up saying he had cleared it. */
+  if (G.waveBreakT > 0) return;
   p.hp -= dmg;
   p.invuln = 0.85;
   p.hurtT = 1;
@@ -2418,6 +2514,13 @@ function digTick(z, dt, dx, dy, i){
     z.x += (p.x > z.x ? 1 : -1) * z.speed * 1.7 * dt;
     z.y = groundUnder(z.x, z.y);
     z.walk += dt*3;
+    /* CYCLE 78: dirt where it is travelling, so he can follow it underground */
+    if (Math.random() < 0.55){
+      G.parts.push({ x:z.x + (Math.random()-0.5)*14*K, y:z.y - 2*K,
+        vx:(Math.random()-0.5)*60*K, vy:-(40 + Math.random()*80)*K,
+        life:0.3 + Math.random()*0.22, max:0.55, size:(2.2 + Math.random()*2.4)*K,
+        col:'rgba(198,178,138,0.85)', grav:0.8 });
+    }
     if (z.digT > 1.5){
       z.dig = false; z.digT = 0; z.sink = 0;
       goo(z.x, z.y - 6*K, 12);
@@ -2988,6 +3091,15 @@ function updateBullets(dt){
           z.shieldHp--;
           spark(b.x, b.y, 4, '#cfe0ff', 150);
           sfxHit();
+          /* CYCLE 81: the shot that breaks the plate has to read as breaking
+             it, or six identical sparks say nothing and the shielder looks
+             invincible from the front */
+          if (z.shieldHp <= 0){
+            spark(b.x, b.y, 14, '#e6eefa', 300);
+            G.rings.push({ x:b.x, y:b.y, r:3*K, max:34*K, t:0, dur:0.3, col:'rgba(215,232,255,0.85)' });
+            G.hitStop = Math.max(G.hitStop, 0.035);
+            sfxPlateBreak();
+          }
           hitSomething = true;
           break;
         }
@@ -4727,8 +4839,8 @@ function drawHUD(){
   /* first-run hints, low on the screen so they never cover the fight */
   if (!SAVE.tutorial && G.tut < 4 && G.wave === 1){
     var hints = [
-      ['MOVE', 'DRAG THE LEFT THUMB SIDEWAYS'],
-      ['FLY', 'PUSH THE LEFT THUMB UP'],
+      ['MOVE', 'DRAG LEFT THUMB, FURTHER IS FASTER'],
+      ['FLY', 'PUSH UP AND HOLD TO CLIMB'],
       ['SHOOT', 'DRAG THE RIGHT THUMB, HOLD TO FIRE'],
       ['CLEAR THE LEVEL', 'KILL EVERY ONE OF THEM']
     ];
@@ -4802,7 +4914,7 @@ function drawSticks(){
     var s = st[i];
     if (!s.on) continue;
     var dx = s.x - s.ox, dy = s.y - s.oy;
-    var m = Math.sqrt(dx*dx + dy*dy), maxR = 46*K;
+    var m = Math.sqrt(dx*dx + dy*dy), maxR = (i === 0 ? 88 : 46)*K;
     if (m > maxR){ dx = dx/m*maxR; dy = dy/m*maxR; }
     ctx.strokeStyle = i === 0 ? 'rgba(120,160,255,0.30)' : 'rgba(176,107,255,0.32)';
     ctx.lineWidth = 2*K;
@@ -5418,12 +5530,20 @@ function drawWin(){
 function drawOffscreenFire(){
   for (var i = 0; i < G.zombies.length; i++){
     var z = G.zombies[i];
-    if (z.dying || !(z.wind > 0)) continue;
-    if (z.type !== 'gunner' && !z.boss) continue;
+    if (z.dying) continue;
+    /* CYCLE 79: every enemy that is charging a ranged attack counts here, not
+       just the gunner. A thrower lobs from 470px and a spitter spits from 300,
+       so both could open up from outside a 412-wide view with nothing on screen
+       to say so - the thrower worse, because the bomb arrives in an arc. */
+    var wmax = 0, wt = 0, up = false;
+    if (z.type === 'gunner'){ wmax = 0.42; wt = z.wind || 0; }
+    else if (z.type === 'thrower'){ wmax = 0.55; wt = (z.throwState === 1) ? (z.throwT || 0) : 0; }
+    else if (z.type === 'spitter'){ wmax = 0.62; wt = z.spitWind || 0; up = true; }
+    else if (z.boss){ wmax = 0.75; wt = z.wind || 0; }
+    if (!(wt > 0)) continue;
     var sx = z.x - G.camX;
     if (sx > -18*K && sx < W + 18*K) continue;   /* he can see it, it speaks for itself */
-    var wmax = z.boss ? 0.75 : 0.42;
-    var prog = Math.max(0, Math.min(1, 1 - z.wind/wmax));
+    var prog = Math.max(0, Math.min(1, up ? wt/wmax : 1 - wt/wmax));
     var a = 0.45 + 0.5*prog;
     var y = Math.max(H*0.15, Math.min(H*0.84, z.y - z.h*0.5));
     var m = 11*K, s = (8 + 5*prog)*K;
