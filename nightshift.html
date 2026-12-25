@@ -3309,8 +3309,12 @@ function update(dt){
      world. Everything physical lives in world coordinates; only drawing and
      the HUD care where the camera is. */
   if (G.player){
-    var camWant = clamp(G.player.x - W*0.5, 0, Math.max(0, G.worldW - W));
-    G.camX += (camWant - G.camX) * Math.min(1, dt*7);
+    /* CYCLE 75: a little look-ahead. Dead centre wasted half the screen behind
+       him; with the levels three screens wide he now sits slightly behind the
+       middle in the direction he is facing, so more of what is coming is in view. */
+    var lead = (G.player.dir || 1) * W*0.16;
+    var camWant = clamp(G.player.x - W*0.5 + lead, 0, Math.max(0, G.worldW - W));
+    G.camX += (camWant - G.camX) * Math.min(1, dt*8);
     if (G.camX < 0) G.camX = 0;
     if (G.camX > G.worldW - W) G.camX = Math.max(0, G.worldW - W);
   }
@@ -3353,7 +3357,20 @@ function update(dt){
       G.wave++;
       if (G.wave > (SAVE.progress || 1)){ SAVE.progress = G.wave; persist(); }
       G.score += 30 * (G.wave - 1);
+      /* CYCLE 76: the new level starts clean. Bodies, blood pools and rounds
+         from the level he just cleared used to come through with him, and since
+         every level has its own platforms a pool left on one of the old decks
+         hung in the air over the new layout. */
+      G.corpses = []; G.pools = []; G.gibs = []; G.rings = [];
+      G.bombs = []; G.globs = []; G.bullets = []; G.shells = []; G.pickups = [];
+      /* CYCLE 77: a new level starts him at its beginning. He used to come out
+         wherever the last level left him, which on a map three screens wide
+         meant the far right end of every level he had not started from the
+         menu - two thirds of it skipped, with the camera pinned to the wall. */
+      G.player.x = W*0.5; G.player.y = G.groundY;
+      G.player.vx = 0; G.player.vy = 0; G.player.onGround = true; G.player.dir = 1;
       buildWave(G.wave);
+      G.camX = clamp(G.player.x - W*0.5 + W*0.16, 0, Math.max(0, G.worldW - W));
       flashFade(0.55);
       G.sweep = 1;
       sfxWave();
@@ -5395,6 +5412,39 @@ function drawWin(){
 }
 
 /* =====================  main draw  ===================== */
+/* CYCLE 74: gunfire from off-screen. A gunner fires from up to 340px away and
+   the camera only shows 412, so a slug could arrive from a shooter he never saw.
+   While one is winding up out of view, a small tick sits at that edge. */
+function drawOffscreenFire(){
+  for (var i = 0; i < G.zombies.length; i++){
+    var z = G.zombies[i];
+    if (z.dying || !(z.wind > 0)) continue;
+    if (z.type !== 'gunner' && !z.boss) continue;
+    var sx = z.x - G.camX;
+    if (sx > -18*K && sx < W + 18*K) continue;   /* he can see it, it speaks for itself */
+    var wmax = z.boss ? 0.75 : 0.42;
+    var prog = Math.max(0, Math.min(1, 1 - z.wind/wmax));
+    var a = 0.45 + 0.5*prog;
+    var y = Math.max(H*0.15, Math.min(H*0.84, z.y - z.h*0.5));
+    var m = 11*K, s = (8 + 5*prog)*K;
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.shadowColor = 'rgba(255,110,50,0.85)';
+    ctx.shadowBlur = 9*K;
+    ctx.fillStyle = 'rgba(255,150,96,0.95)';
+    ctx.beginPath();
+    if (sx <= 0){ ctx.moveTo(m, y - s); ctx.lineTo(m + s*1.15, y); ctx.lineTo(m, y + s); }
+    else { ctx.moveTo(W - m, y - s); ctx.lineTo(W - m - s*1.15, y); ctx.lineTo(W - m, y + s); }
+    ctx.closePath();
+    ctx.fill();
+    ctx.globalAlpha = a*0.7;
+    ctx.strokeStyle = 'rgba(255,214,178,0.95)';
+    ctx.lineWidth = 1.6*K;
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
 function draw(){
   ctx.save();
   if (G.settings.shake && G.shake > 0.3) ctx.translate((Math.random()-0.5)*G.shake, (Math.random()-0.5)*G.shake);
@@ -5421,6 +5471,7 @@ function draw(){
   drawParts();
   ctx.restore();
   drawForeground();
+  drawOffscreenFire();
   ctx.restore();
 
   if (G.sweep > 0){
