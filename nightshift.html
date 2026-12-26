@@ -2217,7 +2217,11 @@ function startGame(startLevel){
   G.arena = levelDef(lvl0).arena;
   makeScenery(G.arena);
   buildWave(lvl0);
-  G.camX = clamp(G.player.x - W*0.5, 0, Math.max(0, G.worldW - W));
+  /* CYCLE 88: cycle 77 gave every level change the look-ahead camera position,
+     but a run or a retry still started dead-centre and then slid sideways for
+     half a second as the camera caught up. Same position from frame one now,
+     so the level does not slide under him as it begins. */
+  G.camX = clamp(G.player.x - W*0.5 + (G.player.dir || 1)*W*0.16, 0, Math.max(0, G.worldW - W));
   G.tut = (SAVE.tutorial || lvl0 > 1) ? 9 : 0;
   G.tutT = 0;
 }
@@ -2319,8 +2323,13 @@ function updatePlayer(dt){
        thumb, so nearly every push was already full speed and there was no slow
        walk at all. It is 76px now, and the curve keeps the first part of the
        push slow instead of jumping to the top. */
+    /* CYCLE 84: with the thumb pushed up for the jet, the sideways part of the
+       same drag counts for more. Flying forward used to need a long diagonal -
+       44px across and 31px up at once - so a thumb that could run flat out on
+       the ground moved at half speed in the air. */
+    var reach = (dy < -32*K) ? 56 : 88;
     if (Math.abs(dx) > 8*K){
-      ax = clamp(dx / (88*K), -1, 1);
+      ax = clamp(dx / (reach*K), -1, 1);
       ax = (ax < 0 ? -1 : 1) * Math.pow(Math.abs(ax), 1.25);
     }
   }
@@ -2384,6 +2393,18 @@ function updatePlayer(dt){
   /* the glide only softens the way down; letting go still ends the climb at
      the same rate it always did, so the jet answers the thumb */
   p.gravMul = (p.glideT > 0 && p.vy > 0) ? 0.28 : 1;
+  /* CYCLE 83: the glide worked but said nothing - he eased down with no flame,
+     no puff, nothing on screen to show the jet was still holding him, which
+     reads as the game dropping him slowly by accident. Now the vents keep
+     breathing while it lasts: small, dim, slow wisps instead of the bright
+     blast of a real burn, so it is clearly the pack easing off. */
+  if (p.glideT > 0 && !p.thrust && Math.random() < 0.9){
+    G.parts.push({ x:p.x - 7*K + Math.random()*14*K, y:p.y - 13*K,
+      vx:(Math.random()-0.5)*30*K, vy:(46 + Math.random()*64)*K,
+      life:0.34+Math.random()*0.26, max:0.60, size:(2.6+Math.random()*1.8)*K,
+      col: Math.random() < 0.5 ? 'rgba(168,204,255,0.85)' : 'rgba(190,150,255,0.8)',
+      grav:0.10 });
+  }
 
   moveX(p, 13*CS, 44*CS, dt);
   moveY(p, 13*CS, 44*CS, dt);
@@ -3452,7 +3473,12 @@ function update(dt){
       G.spawnT = gap*(0.85 + Math.random()*0.3) + extra*0.10;
     }
   } else if (G.zombies.length === 0 && G.waveBreakT <= 0 && G.state === 'play'){
-    G.waveBreakT = 3.2;
+    /* CYCLE 87: the beat between levels was 3.2 seconds and there is nothing
+       to do in it - nothing can hurt him since cycle 80 and the next wave
+       cannot start until it ends. Over twenty levels that is a minute of
+       standing still. 2.4s still reads as a clear beat and the banner counts
+       it down, so the run keeps moving. */
+    G.waveBreakT = 2.4;
     /* level clear pay: coins for the level, a diamond for the boss levels */
     var bonus = 10 + G.wave*2;
     G.coins += bonus; G.levelCoins += bonus;
@@ -4523,9 +4549,36 @@ function drawGlobs(){
   }
 }
 
+/* PORT cycle 90: where a lobbed bomb will actually come down. The bomb is
+   thrown at where the player was standing, so the arc lands behind him and
+   there was nothing on screen to read the drop from. Same arc, stepped ahead
+   against the same solids the bomb itself collides with. */
+function bombLanding(bo, list){
+  var x = bo.x, y = bo.y, vx = bo.vx, vy = bo.vy, d = 1/60;
+  for (var i = 0; i < 110; i++){
+    vy += GRAV*d; x += vx*d; y += vy*d;
+    for (var s = 0; s < list.length; s++){
+      var pl = list[s];
+      if (x > pl.x && x < pl.x + pl.w && y > pl.y && y < pl.y + pl.h) return { x:x, y:pl.y };
+    }
+  }
+  return null;
+}
+
 function drawBombs(){
+  var bsol = solids();
   for (var i = 0; i < G.bombs.length; i++){
     var b = G.bombs[i];
+    var land = bombLanding(b, bsol);
+    if (land){
+      var drop = Math.max(0, land.y - b.y);
+      ctx.globalAlpha = Math.max(0.16, 0.62 - drop/(520*CS));
+      ctx.fillStyle = '#101c0c';
+      ctx.beginPath();
+      ctx.ellipse(land.x, land.y - 2*K, 9*CS, 3.6*CS, 0, 0, Math.PI*2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
     ctx.save();
     ctx.translate(b.x, b.y);
     ctx.rotate(b.rot);
@@ -4696,12 +4749,25 @@ function drawAim(){
   if (asx < 10 || asx > W - 10 || ay < 82*K || ay > H - 10) return;
   ctx.save();
   ctx.translate(-G.camX, 0);
-  ctx.globalAlpha = 0.42;
-  ctx.strokeStyle = 'rgba(198,220,255,0.95)';
-  ctx.lineWidth = 1.2;
-  ctx.beginPath(); ctx.arc(ax, ay, 5*K, 0, Math.PI*2); ctx.stroke();
-  ctx.fillStyle = 'rgba(225,238,255,0.95)';
-  ctx.beginPath(); ctx.arc(ax, ay, 1.4*K, 0, Math.PI*2); ctx.fill();
+  var AR = 6*K;
+  ctx.globalAlpha = 0.92;
+  /* dark halo first: the reticle has to read over bright platform tops and
+     over the muzzle flash, which is where he needs it most */
+  ctx.strokeStyle = 'rgba(8,12,22,0.55)';
+  ctx.lineWidth = 3.2;
+  ctx.beginPath(); ctx.arc(ax, ay, AR, 0, Math.PI*2); ctx.stroke();
+  ctx.strokeStyle = 'rgba(228,240,255,0.96)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(ax, ay, AR, 0, Math.PI*2); ctx.stroke();
+  ctx.beginPath();
+  for (var q = 0; q < 4; q++){
+    var qa = q*Math.PI/2;
+    ctx.moveTo(ax + Math.cos(qa)*(AR + 1.8*K), ay + Math.sin(qa)*(AR + 1.8*K));
+    ctx.lineTo(ax + Math.cos(qa)*(AR + 4.4*K), ay + Math.sin(qa)*(AR + 4.4*K));
+  }
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(238,246,255,0.98)';
+  ctx.beginPath(); ctx.arc(ax, ay, 1.7*K, 0, Math.PI*2); ctx.fill();
   ctx.globalAlpha = 1;
   ctx.restore();
 }
@@ -5199,13 +5265,19 @@ function drawMenuScene(){
   ctx.fillStyle = 'rgba(130,165,255,0.32)';
   ctx.fillRect(cx - 40*K, H*0.155 + 52*K, 80*K, 1);
 
+  /* CYCLE 86: the card said "left thumb moves, up to fly", which is true of the
+     old controls and says nothing about the two things he reported. It now
+     names both: the push is the speed, and the jet is a hold. This is the only
+     place a new tester reads the controls, since the in-run hints only show on
+     a first run. */
   ctx.font = '700 ' + Math.round(11.5*K) + 'px ' + MONO;
   ctx.fillStyle = 'rgba(215,228,250,0.92)';
-  spacedText('LEFT THUMB MOVES  ·  UP TO FLY', cx, H*0.315, 1.6*K);
+  spacedText('LEFT THUMB: PUSH FURTHER TO RUN', cx, H*0.305, 1.4*K);
   ctx.font = '500 ' + Math.round(10*K) + 'px ' + MONO;
   ctx.fillStyle = 'rgba(150,175,220,0.6)';
-  spacedText('RIGHT THUMB AIMS AND FIRES', cx, H*0.315 + 20*K, 1.6*K);
-  spacedText('WASD + MOUSE ON A LAPTOP', cx, H*0.315 + 38*K, 1.6*K);
+  spacedText('PUSH UP TO FLY  ·  HOLD TO CLIMB', cx, H*0.305 + 19*K, 1.4*K);
+  spacedText('RIGHT THUMB AIMS AND FIRES', cx, H*0.305 + 36*K, 1.4*K);
+  spacedText('WASD + MOUSE ON A LAPTOP', cx, H*0.305 + 53*K, 1.4*K);
 }
 
 /* =====================  character sheet  ===================== */
@@ -5527,6 +5599,15 @@ function drawWin(){
 /* CYCLE 74: gunfire from off-screen. A gunner fires from up to 340px away and
    the camera only shows 412, so a slug could arrive from a shooter he never saw.
    While one is winding up out of view, a small tick sits at that edge. */
+/* CYCLE 85: the edge tick told him something was charging out there, but not
+   what. Each kind of attack now has its own colour on the tick, matched to the
+   thing that is about to arrive: pale blue for a bullet, amber for a lobbed
+   bomb, green for a spit, magenta for the boss. */
+var CUE_GUN   = ['rgba(150,200,255,0.95)', 'rgba(80,150,255,0.85)', 'rgba(222,238,255,0.95)'];
+var CUE_THROW = ['rgba(255,190,90,0.95)',  'rgba(255,150,40,0.85)', 'rgba(255,232,190,0.95)'];
+var CUE_SPIT  = ['rgba(190,240,120,0.95)', 'rgba(150,220,60,0.85)', 'rgba(232,255,200,0.95)'];
+var CUE_BOSS  = ['rgba(255,120,190,0.95)', 'rgba(255,80,160,0.85)', 'rgba(255,214,236,0.95)'];
+
 function drawOffscreenFire(){
   for (var i = 0; i < G.zombies.length; i++){
     var z = G.zombies[i];
@@ -5535,11 +5616,11 @@ function drawOffscreenFire(){
        just the gunner. A thrower lobs from 470px and a spitter spits from 300,
        so both could open up from outside a 412-wide view with nothing on screen
        to say so - the thrower worse, because the bomb arrives in an arc. */
-    var wmax = 0, wt = 0, up = false;
+    var wmax = 0, wt = 0, up = false, cue = CUE_GUN;
     if (z.type === 'gunner'){ wmax = 0.42; wt = z.wind || 0; }
-    else if (z.type === 'thrower'){ wmax = 0.55; wt = (z.throwState === 1) ? (z.throwT || 0) : 0; }
-    else if (z.type === 'spitter'){ wmax = 0.62; wt = z.spitWind || 0; up = true; }
-    else if (z.boss){ wmax = 0.75; wt = z.wind || 0; }
+    else if (z.type === 'thrower'){ wmax = 0.55; wt = (z.throwState === 1) ? (z.throwT || 0) : 0; cue = CUE_THROW; }
+    else if (z.type === 'spitter'){ wmax = 0.62; wt = z.spitWind || 0; up = true; cue = CUE_SPIT; }
+    else if (z.boss){ wmax = 0.75; wt = z.wind || 0; cue = CUE_BOSS; }
     if (!(wt > 0)) continue;
     var sx = z.x - G.camX;
     if (sx > -18*K && sx < W + 18*K) continue;   /* he can see it, it speaks for itself */
@@ -5549,16 +5630,16 @@ function drawOffscreenFire(){
     var m = 11*K, s = (8 + 5*prog)*K;
     ctx.save();
     ctx.globalAlpha = a;
-    ctx.shadowColor = 'rgba(255,110,50,0.85)';
+    ctx.shadowColor = cue[1];
     ctx.shadowBlur = 9*K;
-    ctx.fillStyle = 'rgba(255,150,96,0.95)';
+    ctx.fillStyle = cue[0];
     ctx.beginPath();
     if (sx <= 0){ ctx.moveTo(m, y - s); ctx.lineTo(m + s*1.15, y); ctx.lineTo(m, y + s); }
     else { ctx.moveTo(W - m, y - s); ctx.lineTo(W - m - s*1.15, y); ctx.lineTo(W - m, y + s); }
     ctx.closePath();
     ctx.fill();
     ctx.globalAlpha = a*0.7;
-    ctx.strokeStyle = 'rgba(255,214,178,0.95)';
+    ctx.strokeStyle = cue[2];
     ctx.lineWidth = 1.6*K;
     ctx.stroke();
     ctx.restore();
