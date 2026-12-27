@@ -1278,7 +1278,7 @@ var G = {
   state:'title', t:0, anim:0, hitStop:0, fade:0,
   score:0, best:0, wave:1, kills:0,
   coins:0, gems:0, arena:0, cleared:false, rings:[], won:false,
-  levelCoins:0, levelGems:0,
+  levelCoins:0, levelGems:0, mode:'campaign', endlessT:0, endlessLv:1,
   player:null,
   zombies:[], bullets:[], shells:[], parts:[], corpses:[], bombs:[], gibs:[],
   pickups:[], pools:[], platforms:[], groundY:0, globs:[],
@@ -1289,7 +1289,7 @@ var G = {
 };
 
 /* ---------- saved profile: survives the app being closed ---------- */
-var SAVE = { best:0, bestLevel:1, coins:0, gems:0, kills:0, runs:0, tutorial:0, progress:1 };
+var SAVE = { best:0, bestLevel:1, coins:0, gems:0, kills:0, runs:0, tutorial:0, progress:1, unlocked:{}, endlessBest:0, dynTut:{} };
 function loadSave(){
   try {
     var raw = localStorage.getItem('nightshift.save');
@@ -1495,6 +1495,12 @@ function sfxSpit(){ noiseHit(0.13, 1500, 420, 2.2, 0.22); tone(420, 0.1, 'sawtoo
 function sfxPlateBreak(){ noiseHit(0.16, 2400, 700, 3.2, 0.24); tone(1520, 0.14, 'square', 0.028, 760); tone(880, 0.22, 'triangle', 0.022, 460, 0.02); }
 function sfxLeap(){ tone(320, 0.14, 'triangle', 0.04, 760); noiseHit(0.1, 800, 1400, 2, 0.1); }
 function sfxHeart(){ tone(46, 0.10, 'sine', 0.075, 40); tone(40, 0.12, 'sine', 0.05, 34, 0.16); }
+/* CYCLE 105: the two calls a changing platform makes - one to say it is about
+   to go, one for the moment it goes. Quiet on purpose: it is a warning, not
+   an event. */
+function sfxPlatWarn(){ tone(320, 0.06, 'square', 0.016, 560); tone(430, 0.07, 'square', 0.012, 720, 0.10); }
+function sfxPlatBreak(){ noiseHit(0.22, 1900, 320, 2.6, 0.20, 'lowpass'); tone(118, 0.18, 'sawtooth', 0.028, 58); }
+function sfxPlatBoom(){ noiseHit(0.34, 900, 90, 1.1, 0.38, 'lowpass'); tone(56, 0.30, 'sine', 0.085, 34); }
 
 /* =====================  sizing  ===================== */
 /* platform layouts, one per arena, as fractions of the screen */
@@ -1656,7 +1662,153 @@ function layoutWorld(){
   var segs = 2.2 + Math.min(1.1, ((G.wave || 1) - 1) * 0.055);
   G.worldW = Math.round(W * segs);
   G.platforms = buildLayout(G.wave, G.worldW, G.groundY);
+  initDynPlatforms();
   G.camX = clamp(G.camX || 0, 0, Math.max(0, G.worldW - W));
+}
+
+/* =====================  CYCLE 105: decks that change  =====================
+   Four kinds, and every one of them says so first. A deck that vanishes with
+   no warning reads as a bug, not a hazard, so each change is preceded by half
+   a second of shake, an amber flash and a sound. Nothing is permanent: a
+   broken deck comes back, a sunk one rises, a shifted one slides home. The
+   street is solid the whole way across every level, so no change can ever
+   leave him with nowhere to land. */
+var DYN_WARN = 0.5;
+var DYN_KINDS = ['break', 'sink', 'boom', 'morph'];
+var DYN_HOLD = { break:3.0, boom:2.4, sink:1.9, morph:1.9 };
+
+function initDynPlatforms(){
+  var picked = 0;
+  for (var i = 0; i < G.platforms.length; i++){
+    var p = G.platforms[i];
+    p.kind = null; p.st = 'solid'; p.stT = 0; p.dy = 0; p.dx = 0;
+    p.warnFor = 0; p.dir = (i % 2) ? 1 : -1; p.cyc = 0; p.holdT = 0;
+    if (i === 0) continue;                    /* the first deck never moves */
+    if (p.w < W*0.13) continue;               /* and nothing too narrow */
+    var r = ((i*37 + (G.wave || 1)*53) % 100)/100;
+    if (r > 0.40) continue;                   /* about four decks in ten */
+    p.kind = DYN_KINDS[(i + (G.wave || 1)) % DYN_KINDS.length];
+    p.cyc = 4.2 + ((i*13) % 7)*0.45;
+    p.holdT = DYN_HOLD[p.kind];
+    p.stT = ((i*29) % 10)/10;                 /* staggered, so they never all go at once */
+    picked++;
+  }
+  /* a level never gets none of them: if the roll missed, the middle deck takes one */
+  if (!picked && G.platforms.length > 2){
+    var mid = G.platforms[Math.floor(G.platforms.length/2)];
+    mid.kind = 'break'; mid.cyc = 5; mid.holdT = DYN_HOLD.break; mid.dir = 1;
+    picked = 1;
+  }
+  G.dynCount = picked;
+  G.dynLog = [];
+}
+
+/* is he standing on this deck right now? */
+/* CYCLE 107: the first time each kind of deck warns, say what it is about to
+   do - once per save. A floor that starts shaking under him should read as a
+   hazard he understands, not a mystery the first time it happens. */
+var DYN_HINT = {
+  break: 'THAT DECK CRACKS - MIND YOUR FEET',
+  sink:  'THAT DECK SINKS UNDER YOU',
+  boom:  'THAT DECK BLOWS - STEP OFF IT',
+  morph: 'THAT DECK SLIDES - FOLLOW IT'
+};
+function dynHint(kind){
+  if (!DYN_HINT[kind]) return;
+  if (!SAVE.dynTut) SAVE.dynTut = {};
+  if (SAVE.dynTut[kind]) return;
+  SAVE.dynTut[kind] = 1;
+  toast(DYN_HINT[kind]);
+  persist();
+}
+
+function playerOnDeck(p){
+  var pl = G.player;
+  if (!pl || G.state !== 'play') return false;
+  var x0 = p.x + p.dx, x1 = x0 + p.w, top = p.y + p.dy;
+  return pl.x > x0 - 4*K && pl.x < x1 + 4*K && Math.abs(pl.y - top) < 9*K;
+}
+
+function updateDyn(dt){
+  var any = false;
+  for (var i = 0; i < G.platforms.length; i++){
+    var p = G.platforms[i];
+    if (!p.kind) continue;
+    any = true;
+    p.stT += dt;
+    var on = playerOnDeck(p);
+    if (p.st === 'solid'){
+      p.cyc -= dt;
+      if (p.cyc <= 0 && (p.kind === 'boom' || p.kind === 'morph' || on)){
+        /* break and sink wait until he is actually standing on them */
+        p.st = 'warn'; p.stT = 0; p.warnFor = 0;
+        sfxPlatWarn();
+        dynHint(p.kind);
+      }
+    } else if (p.st === 'warn'){
+      p.warnFor = p.stT;
+      if (p.stT >= DYN_WARN) dynGo(p, i);
+    } else if (p.st === 'off'){
+      if (p.kind === 'break'){
+        p.dy = Math.min(H*0.9, p.dy + 1400*dt*dt*60);
+        if (p.stT >= p.holdT) dynBack(p, i);
+      } else if (p.kind === 'boom'){
+        if (p.stT >= p.holdT) dynBack(p, i);
+      } else if (p.kind === 'sink'){
+        p.dy += (70*K - p.dy)*Math.min(1, dt*6);
+        if (!on && p.stT >= p.holdT) dynBack(p, i);
+      } else {
+        p.dx += (p.dir*88*K - p.dx)*Math.min(1, dt*7);
+        if (p.stT >= p.holdT) dynBack(p, i);
+      }
+    } else if (p.st === 'back'){
+      /* the warning that it is coming back, while it slides or reforms home */
+      p.warnFor = p.stT;
+      if (p.kind === 'break' || p.kind === 'boom') p.dy = 0;
+      else if (p.kind === 'sink') p.dy += (0 - p.dy)*Math.min(1, dt*6);
+      else p.dx += (0 - p.dx)*Math.min(1, dt*6);
+      if (p.stT >= DYN_WARN){
+        p.st = 'solid'; p.stT = 0; p.dy = 0; p.dx = 0; p.warnFor = 0;
+        p.cyc = 4.2 + ((i*13) % 7)*0.45;
+      }
+    }
+  }
+  return any;
+}
+
+function dynGo(p, i){
+  p.warnFor = p.stT;
+  p.st = 'off'; p.stT = 0;
+  if (!G.dynLog) G.dynLog = [];
+  G.dynLog.push({ t:+(G.t || 0).toFixed(2), i:i, kind:p.kind, to:'off', warnFor:+p.warnFor.toFixed(3) });
+  var cx = p.x + p.dx + p.w/2, cy = p.y + p.dy;
+  if (p.kind === 'break'){
+    sfxPlatBreak();
+    spark(cx, cy, 8, '#7f93ad', 190);
+    smoke(cx, cy, 5, 'rgba(120,140,170,0.5)');
+    shakeAdd(6*K);
+  } else if (p.kind === 'boom'){
+    sfxPlatBoom();
+    G.rings.push({ x:cx, y:cy, r:5*K, max:80*K, t:0.06, dur:0.36, col:'rgba(255,170,90,0.85)' });
+    spark(cx, cy, 14, '#ffb066', 300);
+    smoke(cx, cy, 8, 'rgba(255,150,90,0.35)');
+    shakeAdd(15*K);
+    /* it only hurts him if he is actually standing on it when it goes. Standing
+       beside it is safe, so the half second of red pulse is always enough to
+       get clear, and a firefight next to a bursting deck is not chip damage. */
+    if (playerOnDeck(p)) hurtPlayer(6, cx);
+  } else if (p.kind === 'sink'){
+    spark(cx, cy + p.h, 5, '#7fd8ff', 120);
+  } else {
+    spark(cx, cy, 6, '#b79bff', 150);
+  }
+}
+
+function dynBack(p, i){
+  p.st = 'back'; p.stT = 0; p.warnFor = 0;
+  sfxPlatWarn();
+  if (!G.dynLog) G.dynLog = [];
+  G.dynLog.push({ t:+(G.t || 0).toFixed(2), i:i, kind:p.kind, to:'back', warnFor:0 });
 }
 function resize(){
   DPR = Math.min(window.devicePixelRatio || 1, DPRCAP);
@@ -1919,9 +2071,12 @@ var ZT = {
   /* 17 */ spore:    { hp:13, speed:0,   dmg:8,  score:28, w:16, h:32, coin:3, beh:'emit' },
   /* 18 */ hulk:     { hp:30, speed:30,  dmg:28, score:70, w:27, h:50, coin:5, beh:'walk', heavy:1, armor:0.45 },
   /* 19 */ phantom:  { hp:7,  speed:88,  dmg:15, score:38, w:12, h:39, coin:3, beh:'blink' },
-  boss:    { hp:60, speed:27,  dmg:30, score:400, w:28, h:60, coin:0, beh:'boss' },
+  /* cycle 102: 27px/s against a player who runs at 215 meant the boss could
+     never catch anyone who simply backed off - measured at 0 damage in 22s of
+     real play on levels 5 and 15. Slow enough to outrun, fast enough to matter. */
+  boss:    { hp:60, speed:62, dmg:14, score:400, w:28, h:60, coin:0, beh:'boss' },
   /* the last fight: bigger, faster, and it summons more */
-  tyrant:  { hp:110, speed:34, dmg:36, score:1200, w:33, h:70, coin:0, beh:'boss', tyrant:1 }
+  tyrant:  { hp:110, speed:70, dmg:16, score:1200, w:33, h:70, coin:0, beh:'boss', tyrant:1 }
 };
 
 /* how each new type is built: posture, size, and the thing it carries */
@@ -1943,14 +2098,66 @@ var BODY = {
 };
 
 /* weapons: every gun is data, so adding one is a table entry */
+/* cycle 97: what coins and diamonds buy. Cheapest first, so the first one is
+   reachable inside the first three levels of a fresh save. */
+var UNLOCKS = [
+  { w:'smg',     coins:45,  gems:0  },
+  { w:'shotgun', coins:150, gems:0  },
+  { w:'magnum',  coins:0,   gems:12 },
+  { w:'flamer',  coins:0,   gems:25 }
+];
+function unlocked(w){ return w === 'rifle' || !!(SAVE.unlocked && SAVE.unlocked[w]); }
+/* the wallet he is looking at is the banked save plus what this run has
+   collected, so a purchase can be made mid-run without losing the run's coins */
+function walletCoins(){ return SAVE.coins + G.coins; }
+function walletGems(){ return SAVE.gems + G.gems; }
+function canAfford(u){ return u.coins ? walletCoins() >= u.coins : walletGems() >= u.gems; }
+function spendRun(n, isGem){
+  if (isGem){
+    var g = Math.min(G.gems, n); G.gems -= g; n -= g;
+    if (n > 0) SAVE.gems = Math.max(0, SAVE.gems - n);
+  } else {
+    var c = Math.min(G.coins, n); G.coins -= c; n -= c;
+    if (n > 0) SAVE.coins = Math.max(0, SAVE.coins - n);
+  }
+  persist();
+}
+function buyUnlock(){
+  var u = nextUnlock();
+  if (!u || !canAfford(u)) return false;
+  spendRun(u.coins || u.gems, !u.coins);
+  SAVE.unlocked[u.w] = true;
+  persist();
+  toast(WEAPONS[u.w].name + ' UNLOCKED');
+  sfxGem();
+  return true;
+}
+function nextUnlock(){
+  for (var i = 0; i < UNLOCKS.length; i++){ if (!unlocked(UNLOCKS[i].w)) return UNLOCKS[i]; }
+  return null;
+}
+
 var WEAPONS = {
   rifle:   { name:'RIFLE',   mag:14, reload:1.15, interval:0.098, dmg:1, spread:0.035, speed:1650, pellets:1, shake:3.2, kick:26 },
   smg:     { name:'SMG',     mag:30, reload:1.45, interval:0.062, dmg:1, spread:0.080, speed:1500, pellets:1, shake:2.2, kick:16 },
-  shotgun: { name:'SHOTGUN', mag:6,  reload:1.85, interval:0.62,  dmg:1, spread:0.150, speed:1320, pellets:5, shake:7.5, kick:70 }
+  shotgun: { name:'SHOTGUN', mag:6,  reload:1.85, interval:0.62,  dmg:1, spread:0.150, speed:1320, pellets:5, shake:7.5, kick:70 },
+  /* cycle 98: the two diamond guns. The magnum trades rate for punch - one
+     round drops a runner and staggers a brute - and the flamer is a short,
+     wide spray that only reaches across a room. */
+  magnum:  { name:'MAGNUM',  mag:6,  reload:1.70, interval:0.46,  dmg:4, spread:0.015, speed:2100, pellets:1, shake:8.0, kick:78, col:'#ffd08a', wide:3.2 },
+  flamer:  { name:'FLAMER',  mag:60, reload:2.30, interval:0.040, dmg:1, spread:0.290, speed:640,  pellets:1, shake:1.0, kick:5,  range:300, col:'#ffb066' }
 };
 
 function solids(){
-  var out = G.platforms.slice();
+  var out = [];
+  for (var i = 0; i < G.platforms.length; i++){
+    var p = G.platforms[i];
+    /* CYCLE 105: a broken or burst deck is not there to stand on, and a sunk
+       or shifted one collides where it currently is, not where it started */
+    if (p.kind && (p.st === 'off' || p.st === 'back') && (p.kind === 'break' || p.kind === 'boom')) continue;
+    if (p.dx || p.dy) out.push({ x:p.x + (p.dx || 0), y:p.y + (p.dy || 0), w:p.w, h:p.h });
+    else out.push(p);
+  }
   out.push({ x:-40, y:G.groundY, w:G.worldW+80, h:H-G.groundY+60 });
   return out;
 }
@@ -2196,6 +2403,12 @@ function spawnZombie(type){
   };
   if (z.boss && levelDef(G.wave).hard){ z.hp = z.maxHp = Math.round(z.hp*1.7); z.hard = true; }
   if (type === 'tyrant'){ z.hp = z.maxHp = Math.round(z.hp*1.25); }
+  /* CYCLE 109: boss hp was scaled like a grunt's - 128 / 163 / 421 by the back
+     half of the run - which was fine while the boss could not reach him, and is
+     not now that it can. Measured: a player who backs off and keeps shooting
+     needs about 5-15 damage a second, so a boss has to die inside roughly
+     fifteen seconds of fire. Bosses now take 0.6 of that curve. */
+  if (z.boss){ z.hp = z.maxHp = Math.round(z.hp*0.6); }
   G.zombies.push(z);
 }
 function startGame(startLevel){
@@ -2203,7 +2416,7 @@ function startGame(startLevel){
   var lvl0 = Math.max(1, Math.min(LEVEL_MAX, startLevel || 1));
   G.t = 0; G.score = 0; G.wave = lvl0; G.kills = 0;
   G.coins = 0; G.gems = 0; G.won = false; G.cleared = false;
-  G.levelCoins = 0; G.levelGems = 0; G.rings = [];
+  G.levelCoins = 0; G.levelGems = 0; G.reward = null; G.rings = [];
   G.zombies = []; G.bullets = []; G.shells = []; G.parts = [];
   G.corpses = []; G.gibs = []; G.bombs = []; G.spawnQueue = [];
   G.pickups = []; G.pools = []; G.toast = 0; G.toastQ = []; G.globs = [];
@@ -2226,6 +2439,47 @@ function startGame(startLevel){
   G.tutT = 0;
 }
 
+/* ---- cycle 104: 90-second endless -------------------------------------
+   One thumb: the stick moves him, the gun picks the nearest target and fires
+   itself. No levels, no reward card - the run is the clock. */
+var ENDLESS_TIME = 90;
+function buildEndlessWave(lv){
+  var L = levelDef(Math.max(1, Math.min(LEVEL_MAX, lv)));
+  var q = [], type, i;
+  for (type in L.mix){ for (i = 0; i < L.mix[type]; i++) q.push(type); }
+  G.spawnQueue = q;
+  G.waveLeft = q.length;
+  G.spawnT = Math.max(0.12, (L.gap !== undefined ? L.gap : 0.4) * 0.72);
+  G.waveBanner = 0;
+}
+function startEndless(){
+  startGame(1 + Math.floor(Math.random()*LEVEL_MAX));
+  G.mode = 'endless';
+  G.wave = 1; G.endlessLv = 1; G.endlessT = ENDLESS_TIME;
+  G.zombies.length = 0; G.spawnQueue.length = 0;
+  G.waveBreakT = 0; G.waveBanner = 0; G.reward = null;
+  buildEndlessWave(1);
+}
+function endEndless(byDeath){
+  if (G.state !== 'play') return;
+  G.state = 'endlessover';
+  G.endlessByDeath = !!byDeath;
+  G.deadT = 0;
+  if (G.score > (SAVE.endlessBest || 0)) SAVE.endlessBest = G.score;
+  SAVE.kills += G.kills; SAVE.coins += G.coins; SAVE.gems += G.gems; SAVE.runs++;
+  persist();
+}
+function nearestEnemy(p){
+  var best = null, bd = 1e9;
+  for (var i = 0; i < G.zombies.length; i++){
+    var z = G.zombies[i];
+    if (z.dying) continue;
+    var d = Math.abs(z.x - p.x) + Math.abs(z.y - p.y)*0.7;
+    if (d < bd){ bd = d; best = z; }
+  }
+  return best;
+}
+
 /* put this run's best score, level, kills, coins and diamonds into the saved
    profile. Dying and winning did this inline; quitting and retrying a level
    used to drop them on the floor. */
@@ -2240,6 +2494,9 @@ function bankRun(){
 
 function die(){
   if (G.state !== 'play') return;
+  /* cycle 104: dying in endless ends the run with the endless card, not the
+     level card - there is no level to retry */
+  if (G.mode === 'endless'){ endEndless(true); return; }
   G.state = 'over';
   G.deadT = 0;
   G.player.alive = false;
@@ -2290,7 +2547,8 @@ function shoot(p){
        to arm's length still gets hit on the first frame */
     mx = p.x;
     my = p.y - 30*CS;
-    G.bullets.push({ x:mx, y:my, vx:Math.cos(a)*Wp.speed*K, vy:Math.sin(a)*Wp.speed*K, life:0.7, dmg:Wp.dmg });
+    G.bullets.push({ x:mx, y:my, vx:Math.cos(a)*Wp.speed*K, vy:Math.sin(a)*Wp.speed*K,
+                     life: Wp.range ? Wp.range/Wp.speed : 0.7, dmg:Wp.dmg, col:Wp.col, wide:Wp.wide });
     spark(p.x + Math.cos(a)*24*CS, p.y - 30*CS + Math.sin(a)*24*CS, 2, '#dfe9ff', 90);
   }
   a = p.aim;
@@ -2303,6 +2561,16 @@ function shoot(p){
   sfxShot();
   if (p.mag <= 0) startReload(p);
 }
+/* cycle 104: in endless the gun does the aiming, so one thumb is enough */
+function autoFire(p){
+  if (G.mode !== 'endless' || !p || !p.alive || G.state !== 'play') return;
+  var t = nearestEnemy(p);
+  if (!t) return;
+  p.aim = Math.atan2((t.y - t.h*0.5) - (p.y - 30*CS), t.x - p.x);
+  p.dir = Math.cos(p.aim) >= 0 ? 1 : -1;
+  if (p.fireT <= 0 && !p.reloading && p.mag > 0) shoot(p);
+}
+
 function startReload(p){
   if (p.reloading || p.mag >= p.magSize) return;
   var Wp = WEAPONS[p.weapon] || WEAPONS.rifle;
@@ -2414,6 +2682,7 @@ function updatePlayer(dt){
   /* ---- facing + walk cycle ---- */
   var moving = Math.abs(p.vx) > 12*K;
   if (p.onGround && moving) p.walk += dt * (1.6 + Math.abs(p.vx)/(120*K));
+  autoFire(p);
   if (moving) p.dir = p.vx > 0 ? 1 : -1;
 
   /* ---- aim ---- */
@@ -2456,7 +2725,7 @@ function updatePlayer(dt){
   p.invuln = Math.max(0, p.invuln - dt);
 }
 
-function hurtPlayer(dmg, fromX){
+function hurtPlayer(dmg, fromX, big){
   var p = G.player;
   if (p.invuln > 0 || G.state !== 'play') return;
   /* CYCLE 80: the level is over, so nothing can take a life off him. A bomb
@@ -2465,7 +2734,11 @@ function hurtPlayer(dmg, fromX){
      fight and the banner already up saying he had cleared it. */
   if (G.waveBreakT > 0) return;
   p.hp -= dmg;
-  p.invuln = 0.85;
+  /* CYCLE 108: a boss hit buys longer than a grunt's. At the old numbers three
+     touches in two and a half seconds was the whole fight - measured: a player
+     who backs off and keeps shooting died 11-13s into every boss level and
+     never got the kill. */
+  p.invuln = big ? 1.4 : 0.85;
   p.hurtT = 1;
   shakeAdd(16*K);
   G.hurtFlash = 1;
@@ -2489,7 +2762,7 @@ function enemyTouch(z){
   var cdx = p.x - z.x, cdy = (p.y - 24*K) - (z.y - z.h*0.5);
   if (!z.dig && Math.abs(cdx) < (z.w/2 + 12*K) && Math.abs(cdy) < (z.h*0.5 + 24*K)){
     z.lunge = 1;
-    hurtPlayer(z.dmg, z.x);
+    hurtPlayer(z.dmg, z.x, !!(z.boss || z.tyrant));
   }
 }
 
@@ -2944,7 +3217,7 @@ function updateZombies(dt){
     var cdx = p.x - z.x, cdy = (p.y - 24*K) - (z.y - z.h*0.5);
     if (!z.dying && Math.abs(cdx) < (z.w/2 + 12*K) && Math.abs(cdy) < (z.h*0.5 + 24*K)){
       z.lunge = 1;
-      hurtPlayer(z.dmg, z.x);
+      hurtPlayer(z.dmg, z.x, !!(z.boss || z.tyrant));
     }
 
     if (z.y > H + 200*K || z.x < -200*K || z.x > G.worldW + 200*K) G.zombies.splice(i, 1);
@@ -2974,7 +3247,112 @@ function bossTick(z, dt, dx, dy, idx){
   z.volleyCd = Math.max(0, (z.volleyCd || 0) - dt);
   var enraged = z.raged;
 
-  if (z.wind > 0){
+  /* cycle 100: reach. Walking was the only way a boss could close, so a deck
+     between them, or the player standing up on one, left it grinding against
+     the wall for the rest of the level. When it is stuck, or he is up above
+     it, the boss lifts off and comes for him: no gravity, both axes, for two
+     seconds at most, then it drops back into its normal attack. */
+  z.flyCd = Math.max(0, (z.flyCd || 0) - dt);
+  /* "cannot get to him" is measured, not guessed: if the distance has not
+     come down for a second and a half while it is not attacking, or the
+     player is clearly above it, that is a boss that cannot reach. */
+  var gap = Math.abs(dx) + Math.abs(dy)*0.5;
+  if (z.bestGap === undefined || gap < z.bestGap - 6*K){ z.bestGap = gap; z.stallT = 0; }
+  else z.stallT = (z.stallT || 0) + dt;
+  /* it also counts as out of reach when the player is well below it: a boss
+     up on a deck can swing at the air over his head all day */
+  var outOfReach = (z.y - p.y) > 60*K || (p.y - z.y) > 110*K;
+  /* z.flyT starts undefined, and undefined <= 0 is false, so the first
+     version of this trigger never fired at all (cycle 101) */
+  /* cycle 103: each boss reaches in its own way - THE WORKS leaps, NIGHTFALL
+     flies, MELTDOWN smashes the ground he is standing on, the tyrant smashes
+     and flies. The flavour is tried first and flight is the guarantee, so a
+     boss can never end up unable to get to him. */
+  var REACH = { 5:'leap', 10:'fly', 15:'smash', 20:'both' };
+  var reach = REACH[G.wave] || 'fly';
+  z.reachCd = Math.max(0, (z.reachCd || 0) - dt);
+  if (gap < 110*K) z.reachTries = 0;
+  if ((z.flyT || 0) <= 0 && (z.flyCd || 0) <= 0 && (z.reachCd || 0) <= 0 && gap > 90*K &&
+      ((z.stallT || 0) > 1.5 || outOfReach)){
+    z.wind = 0; z.charge = 0;          /* abandon an attack it cannot land */
+    z.reachTries = (z.reachTries || 0) + 1;
+    var flavour = (reach === 'leap' || reach === 'smash' || reach === 'both') && z.reachTries < 2;
+    if (flavour && (reach === 'smash' || reach === 'both')){
+      sfxBossRoar();
+      G.rings.push({ x:z.x, y:z.y - 6*K, r:14*K, max:330*K, t:0, dur:0.55, col:'rgba(255,170,90,0.75)' });
+      G.rings.push({ x:z.x, y:z.y - 6*K, r:8*K, max:200*K, t:0, dur:0.40, col:'rgba(255,235,190,0.6)' });
+      shakeAdd(14*K);
+      if (Math.abs(p.x - z.x) < 330*K && p.y > z.y - 200*K) hurtPlayer(16, z.x);
+      z.reachCd = 1.8;
+    } else if (flavour && reach === 'leap'){
+      sfxBossRoar();
+      z.vy = -Math.sqrt(2*GRAV*(300*K));
+      z.onGround = false;
+      z.vx = (dx >= 0 ? 1 : -1) * z.speed * 3.2;
+      z.reachCd = 1.8;
+    } else {
+      z.flyT = 2.0; z.flyCd = 4.2; z.telegraph = 0; z.reachTries = 0;
+      sfxBossRoar();
+      G.rings.push({ x:z.x, y:z.y - z.h*0.4, r:10*K, max:120*K, t:0, dur:0.35, col:'rgba(200,160,255,0.6)' });
+    }
+  }
+  z.gravMul = (z.flyT || 0) > 0 ? 0 : 1;
+
+  if ((z.flyT || 0) > 0){
+    z.flyT -= dt;
+    /* his chest is p.y - 24; the boss's feet have to sit half a body BELOW
+       that for their centres to line up (cycle 101 - the first version flew
+       it to a point a body-height above his head) */
+    var wantY = (p.y - 24*K) + z.h*0.5;
+    /* wedged against the side of a deck while flying: climb until it is over
+       the top instead of grinding into the wall (cycle 101) */
+    if (z.lastFlyX !== undefined && Math.abs(z.x - z.lastFlyX) < 0.3) z.flyClimb = (z.flyClimb || 0) + dt;
+    else z.flyClimb = 0;
+    z.lastFlyX = z.x;
+    if ((z.flyClimb || 0) > 0.15) wantY = Math.min(wantY, z.y - 80*K);
+    /* gravity is off while it flies, so vy is a steer toward his height and
+       moveY still resolves it against the decks */
+    z.vy = Math.max(-520*K, Math.min(520*K, (wantY - z.y) * 5));
+    z.vx = (dx >= 0 ? 1 : -1) * z.speed * 1.7;
+    /* CYCLE 106: a boss that ends up UNDER the deck he is standing on flew
+       straight up into the underside of it and hovered there for the rest of
+       its flight - the last stationary case that never landed a hit. If it was
+       climbing and its height did not move, it is blocked: slide out toward the
+       nearer edge of that deck, still pressing up, then resume the approach. */
+    if (z.prevFlyY !== undefined && (z.prevFlyY - z.y) < 0.5 && z.vy < -20*K && z.flyT > 0.4){
+      var over = null, od = 1e9;
+      for (var pi = 0; pi < G.platforms.length; pi++){
+        var dp = G.platforms[pi];
+        var dtop = dp.y + (dp.dy || 0), dx0 = dp.x + (dp.dx || 0);
+        if (z.x > dx0 - 12*K && z.x < dx0 + dp.w + 12*K && dtop < z.y && dtop > z.y - z.h - 50*K && (z.y - dtop) < od){
+          od = z.y - dtop; over = dp;
+        }
+      }
+      if (over){
+        var omid = over.x + (over.dx || 0) + over.w/2;
+        z.flySlide = (z.x < omid) ? -1 : 1;
+        z.flySlideT = 0.6;
+      }
+    }
+    z.prevFlyY = z.y;
+    if ((z.flySlideT || 0) > 0){
+      z.flySlideT -= dt;
+      z.vx = z.flySlide * z.speed * 2.1;
+      if (z.vy > -140*K) z.vy = -140*K;
+    }
+    z.stallT = 0; z.bestGap = gap;
+    if (Math.random() < 0.7){
+      G.parts.push({ x: z.x + (Math.random()-0.5)*z.w*0.7, y: z.y - Math.random()*z.h,
+        vx: (Math.random()-0.5)*40*K, vy: 30*K + Math.random()*40*K,
+        life: 0.35, max: 0.5, size: (2 + Math.random()*3)*K,
+        col: 'rgba(190,150,255,0.45)', grav: 0.1 });
+    }
+    /* it used to give up a body-width short of him and land there; it now
+       keeps flying until it is on him (cycle 101) */
+    if (Math.abs(dx) < 55*K && Math.abs(wantY - z.y) < 22*K) z.flyT = Math.min(z.flyT, 0.15);
+    /* it keeps flying only while it is getting closer */
+    if (z.flyT > 0 && (z.stallT || 0) > 2.4) z.flyT = 0;
+  } else if (z.wind > 0){
     z.wind -= dt;
     z.vx *= 0.84;
     z.telegraph = Math.min(1, 1 - z.wind/0.75);
@@ -3027,12 +3405,33 @@ function bossTick(z, dt, dx, dy, idx){
     z.chargeCd = enraged ? 3.2 : 4.2;
     sfxBossWind();
   } else {
-    z.vx = Math.abs(dx) > 12*K ? z.dir * z.speed * (enraged ? 1.35 : 1) : 0;
+    var wantDir = Math.abs(dx) > 12*K ? (dx > 0 ? 1 : -1) : 0;
+    z.want = wantDir;
+    z.vx = wantDir * z.speed * (enraged ? 1.35 : 1);
+    /* cycle 100: reach. A boss that walked into a deck, or whose player stood
+       up on one, used to stand at the bottom of it for the rest of the level.
+       Now it vaults - a hop that clears its own height - whenever it is stuck
+       against something or the player is up above it. */
+    z.vaultCd = Math.max(0, (z.vaultCd || 0) - dt);
+    var pAbove = (z.y - p.y) > 60*K;
+    if (z.onGround && z.vaultCd <= 0 && wantDir !== 0 && (pAbove || (z.blockT || 0) > 0.22)){
+      z.vy = -Math.sqrt(2*GRAV*(210*K + z.h*0.45));
+      z.onGround = false;
+      z.vaultCd = 1.05;
+      z.blockT = 0;
+      sfxLeap();
+    }
   }
 
   if (z.vx !== 0) z.walk += dt * (1.4 + Math.abs(z.vx)/(150*K));
+  var preX = z.x;
   moveX(z, z.w, z.h, dt);
   moveY(z, z.w, z.h, dt);
+  /* blocked: it wanted to move and the wall did not let it (cycle 100) */
+  /* the collision itself zeroes z.vx, so "wanted to move and did not" is the
+     test, not "still has speed" (cycle 100, first version never fired) */
+  if (z.want && Math.abs(z.x - preX) < 0.4) z.blockT = (z.blockT || 0) + dt;
+  else z.blockT = 0;
 
   var cdx = p.x - z.x, cdy = (p.y - 24*K) - (z.y - z.h*0.5);
   if (!z.dying && Math.abs(cdx) < (z.w/2 + 14*K) && Math.abs(cdy) < (z.h*0.5 + 26*K)){
@@ -3256,10 +3655,15 @@ function gunsOnFloor(){
 function dropWeapon(x, y){
   var opts = [], i;
   var cur = G.player ? G.player.weapon : 'rifle';
-  for (i = 0; i < ['smg','shotgun'].length; i++){
-    if (['smg','shotgun'][i] !== cur) opts.push(['smg','shotgun'][i]);
+  /* cycle 98: only the guns he has bought can drop, and never the one in his
+     hands. The rifle is the floor, so a fresh save still gets drops. */
+  for (i = 0; i < UNLOCKS.length; i++){
+    if (UNLOCKS[i].w !== cur && unlocked(UNLOCKS[i].w)) opts.push(UNLOCKS[i].w);
   }
-  var w = opts[Math.floor(Math.random()*opts.length)] || 'smg';
+  /* nothing unlocked means nothing to drop: a fresh save earns its first gun
+     from the level-end card in two or three levels */
+  if (!opts.length) return;
+  var w = opts[Math.floor(Math.random()*opts.length)];
   G.pickups.push({ x:clamp(x, 30*K, Math.max(30*K, G.worldW-30*K)), y:groundUnder(x, y), weapon:w, t:0, life:18 });
   if (G.pickups.length > 3) G.pickups.shift();
 }
@@ -3436,6 +3840,7 @@ function update(dt){
   if (G.toast > 0) G.toast = Math.max(0, G.toast - dt);
   if (G.toast <= 0 && G.toastQ && G.toastQ.length){ G.toastText = G.toastQ.shift(); G.toast = 1.9; }
 
+  updateDyn(dt);
   updatePlayer(dt);
 
   /* the camera: follows him with a little lag, never past the ends of the
@@ -3452,6 +3857,11 @@ function update(dt){
     if (G.camX > G.worldW - W) G.camX = Math.max(0, G.worldW - W);
   }
 
+  if (G.mode === 'endless' && G.state === 'play'){
+    G.endlessT -= dt;
+    G.endlessLv = Math.max(1, Math.min(LEVEL_MAX, 1 + Math.floor((ENDLESS_TIME - G.endlessT)/6)));
+    if (G.endlessT <= 0){ G.endlessT = 0; endEndless(); return; }
+  }
   updateZombies(dt);
   updateBullets(dt);
   updatePickups(dt);
@@ -3483,21 +3893,27 @@ function update(dt){
       G.spawnT = gap*(0.85 + Math.random()*0.3) + extra*0.10;
     }
     }
+  } else if (G.mode === 'endless' && G.state === 'play'){
+    /* the next wave arrives the moment the field is clear, one notch harder
+       every six seconds */
+    buildEndlessWave(G.endlessLv);
   } else if (G.zombies.length === 0 && G.waveBreakT <= 0 && G.state === 'play'){
     /* CYCLE 87: the beat between levels was 3.2 seconds and there is nothing
        to do in it - nothing can hurt him since cycle 80 and the next wave
        cannot start until it ends. Over twenty levels that is a minute of
        standing still. 2.4s still reads as a clear beat and the banner counts
        it down, so the run keeps moving. */
-    G.waveBreakT = 2.4;
-    /* level clear pay: coins for the level, a diamond for the boss levels */
+    /* cycle 97: the beat is now the reward panel, so it lasts until he taps
+       it or four and a half seconds pass - long enough to read what he earned
+       and how far the next unlock is, short enough not to become the dead time
+       cycle 87 removed. */
+    G.waveBreakT = 4.5;
+    /* level clear pay: coins for the level, and a diamond every clear now, not
+       only on boss levels - diamonds are what the expensive guns cost */
     var bonus = 10 + G.wave*2;
     G.coins += bonus; G.levelCoins += bonus;
-    if (levelDef(G.wave).boss) G.gems += 1;
-    /* PORT cycle 96: the beat overlay already says LEVEL CLEAR two inches
-       below this toast, so the toast said it twice in the same two seconds.
-       It only has to say what the coins were. */
-    toast('+' + bonus + ' COINS');
+    G.gems += 1; G.levelGems += 1;
+    G.reward = { wave:G.wave, coins:G.levelCoins, gems:G.levelGems };
     sfxLevelUp();
   }
 
@@ -4306,7 +4722,16 @@ function drawGround(){
 
 function drawPlatforms(A){
   for (var i = 0; i < G.platforms.length; i++){
-    var p = G.platforms[i];
+    var bp = G.platforms[i];
+    /* CYCLE 105: a deck that has fallen away is gone; a sunk or shifted one is
+       drawn where it actually is; one about to change shakes in place */
+    if (bp.kind && (bp.kind === 'break' || bp.kind === 'boom') && bp.st === 'off' && bp.dy > 8*K) continue;
+    var jx = 0, jy = 0;
+    if (bp.kind && (bp.st === 'warn' || bp.st === 'back')){
+      jx = Math.sin((G.t || 0)*72 + bp.x*0.05)*2.2*K;
+      jy = Math.cos((G.t || 0)*63 + bp.x*0.05)*1.5*K;
+    }
+    var p = { x:bp.x + (bp.dx || 0) + jx, y:bp.y + (bp.dy || 0) + jy, w:bp.w, h:bp.h };
     var pg = ctx.createLinearGradient(0, p.y, 0, p.y + p.h + 12*K);
     pg.addColorStop(0, A.gnd[0]);
     pg.addColorStop(0.45, A.gnd[1]);
@@ -4354,6 +4779,43 @@ function drawPlatforms(A){
     ctx.strokeRect(p.x + 0.5, p.y + 0.5, p.w - 1, p.h - 1);
     ctx.fillStyle = 'rgba(0,0,0,0.35)';
     ctx.fillRect(p.x + 4*K, p.y + p.h, p.w - 8*K, 6*K);
+
+    /* CYCLE 105: the half second of notice, and a quiet mark the rest of the
+       time so he can learn which decks move before they do */
+    if (bp.kind){
+      var warming = (bp.st === 'warn' || bp.st === 'back');
+      if (warming){
+        var pa = 0.45 + 0.55*Math.abs(Math.sin((G.t || 0)*17));
+        var wc = (bp.kind === 'boom') ? '255,138,74' : '255,195,90';
+        /* it has half a second to read across a dark street, so the whole slab
+           washes over as well as getting a frame */
+        ctx.fillStyle = 'rgba(' + wc + ',' + (pa*0.26).toFixed(2) + ')';
+        ctx.fillRect(p.x, p.y, p.w, p.h);
+        ctx.strokeStyle = 'rgba(' + wc + ',' + pa.toFixed(2) + ')';
+        ctx.lineWidth = 2.6*K;
+        ctx.strokeRect(p.x - 2*K, p.y - 2*K, p.w + 4*K, p.h + 4*K);
+        ctx.fillStyle = 'rgba(' + wc + ',' + (pa*0.85).toFixed(2) + ')';
+        ctx.fillRect(p.x, p.y - 5*K, p.w, 2.4*K);
+      } else {
+        var mc = bp.kind === 'break' ? '143,166,200'
+               : bp.kind === 'sink' ? '127,216,255'
+               : bp.kind === 'boom' ? '255,154,90' : '183,155,255';
+        var mx = p.x + p.w/2, my = p.y + p.h*0.5;
+        ctx.fillStyle = 'rgba(' + mc + ',0.6)';
+        if (bp.kind === 'break'){
+          ctx.fillRect(mx - 10*K, p.y + 1*K, 1.3*K, p.h*0.55);
+          ctx.fillRect(mx + 9*K, p.y + 3*K, 1.3*K, p.h*0.4);
+        } else if (bp.kind === 'sink'){
+          ctx.fillRect(mx - 11*K, my - 0.7*K, 6*K, 1.4*K);
+          ctx.fillRect(mx + 5*K, my - 0.7*K, 6*K, 1.4*K);
+        } else if (bp.kind === 'boom'){
+          ctx.fillRect(mx - 1.5*K, my - 1.5*K, 3*K, 3*K);
+        } else {
+          ctx.fillRect(mx - 12*K, my - 0.7*K, 7*K, 1.4*K);
+          ctx.fillRect(mx + 5*K, my - 0.7*K, 7*K, 1.4*K);
+        }
+      }
+    }
   }
 }
 
@@ -4660,7 +5122,10 @@ function groundUnder(x, y){
   var g = G.groundY;
   for (var i = 0; i < G.platforms.length; i++){
     var p = G.platforms[i];
-    if (x > p.x && x < p.x + p.w && p.y >= y - 2*K) g = Math.min(g, p.y);
+    /* CYCLE 105: where a dynamic deck is now, and a broken one is not a floor */
+    if (p.kind && (p.st === 'off' || p.st === 'back') && (p.kind === 'break' || p.kind === 'boom')) continue;
+    var px = p.x + (p.dx || 0), py = p.y + (p.dy || 0);
+    if (x > px && x < px + p.w && py >= y - 2*K) g = Math.min(g, py);
   }
   return g;
 }
@@ -4717,11 +5182,13 @@ function drawBullets(){
     var b = G.bullets[i];
     var m = Math.sqrt(b.vx*b.vx + b.vy*b.vy) || 1;
     var ux = b.vx/m, uy = b.vy/m;
-    ctx.strokeStyle = 'rgba(140,180,255,0.30)';
-    ctx.lineWidth = 4*K;
+    ctx.strokeStyle = b.col ? b.col : 'rgba(140,180,255,0.30)';
+    ctx.globalAlpha = b.col ? 0.55 : 1;
+    ctx.lineWidth = (b.wide ? b.wide : 4)*K;
     ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x - ux*22*K, b.y - uy*22*K); ctx.stroke();
-    ctx.strokeStyle = '#f2f7ff';
-    ctx.lineWidth = 1.7*K;
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = b.col ? b.col : '#f2f7ff';
+    ctx.lineWidth = (b.wide ? b.wide*0.55 : 1.7)*K;
     ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x - ux*16*K, b.y - uy*16*K); ctx.stroke();
   }
   ctx.lineCap = 'butt';
@@ -4845,12 +5312,23 @@ function drawHUD(){
   ctx.textAlign = 'center';
   ctx.font = '700 ' + Math.round(13*K) + 'px ' + MONO;
   ctx.fillStyle = '#dfe8ff';
+  if (G.mode === 'endless'){
+    var secs = Math.max(0, Math.ceil(G.endlessT));
+    ctx.fillStyle = secs <= 10 ? '#ffb347' : '#dfe8ff';
+    ctx.fillText('ENDLESS  ' + secs + 's', W/2, 24*K);
+    ctx.font = '600 ' + Math.round(8.5*K) + 'px ' + MONO;
+    ctx.fillStyle = 'rgba(160,185,230,0.62)';
+    ctx.fillText('BEST ' + (SAVE.endlessBest || 0), W/2, 40*K);
+    ctx.fillStyle = 'rgba(150,175,220,0.5)';
+    ctx.fillText(G.waveLeft + ' LEFT', W/2, 55*K);
+  } else {
   ctx.fillText('LEVEL ' + G.wave + '/' + LEVEL_MAX, W/2, 24*K);
   ctx.font = '600 ' + Math.round(8.5*K) + 'px ' + MONO;
   ctx.fillStyle = 'rgba(160,185,230,0.62)';
   ctx.fillText(levelDef(G.wave).name, W/2, 40*K);
   ctx.fillStyle = 'rgba(150,175,220,0.5)';
   ctx.fillText(G.waveLeft + ' LEFT', W/2, 55*K);
+  }
 
   drawLowHealth();
 
@@ -5010,6 +5488,10 @@ function drawSticks(){
   }
 }
 
+/* the level-end card: one place for its geometry, so the button that buys a
+   gun sits on the same rectangle the card draws (cycle 98) */
+function rewardPanel(){ var rw = Math.min(W*0.88, 330*K); return { rx:(W-rw)/2, ry:H*0.235, rw:rw, rh:210*K }; }
+
 function drawBanner(){
   if (G.state !== 'play') return;
   ctx.textAlign = 'center';
@@ -5034,31 +5516,74 @@ function drawBanner(){
     ctx.globalAlpha = 1;
   } else if (G.waveBreakT > 0 && G.zombies.length === 0){
     ctx.globalAlpha = Math.min(1, G.waveBreakT/0.6);
-    ctx.font = '800 ' + Math.round(26*K) + 'px ' + MONO;
+    var rew = G.reward || { coins:0, gems:0 };
+    var RP = rewardPanel(), rw = RP.rw, rx = RP.rx, ry = RP.ry, rh = RP.rh;
+    ctx.fillStyle = 'rgba(8,12,22,0.90)';
+    rr(rx, ry, rw, rh, 14*K); ctx.fill();
+    ctx.strokeStyle = 'rgba(150,208,111,0.42)';
+    ctx.lineWidth = 1;
+    rr(rx + 0.5, ry + 0.5, rw - 1, rh - 1, 14*K); ctx.stroke();
+
+    ctx.font = '800 ' + Math.round(19*K) + 'px ' + MONO;
     ctx.fillStyle = '#9ad06f';
-    spacedText('LEVEL CLEAR', W/2, H*0.30, 4*K);
-    ctx.font = '600 ' + Math.round(10*K) + 'px ' + MONO;
-    ctx.fillStyle = 'rgba(200,220,255,0.7)';
-    spacedText('NEXT IN ' + Math.ceil(G.waveBreakT), W/2, H*0.30 + 28*K, 2.2*K);
-    /* PORT cycle 94: clearing a level has always paid a score bonus, and the
-       number in the corner jumped with no explanation. Say what it paid. */
-    if (G.wave < LEVEL_MAX){
+    spacedText('LEVEL CLEAR', W/2, ry + 26*K, 3.4*K);
+
+    /* what this level paid, in the two things it pays in */
+    ctx.font = '700 ' + Math.round(12*K) + 'px ' + MONO;
+    ctx.fillStyle = '#ffd979';
+    var earn1 = '+' + rew.coins + ' COINS';
+    ctx.fillStyle = '#8fe6ff';
+    var earn2 = '+' + rew.gems + (rew.gems === 1 ? ' DIAMOND' : ' DIAMONDS');
+    ctx.font = '700 ' + Math.round(11*K) + 'px ' + MONO;
+    var earn3 = '+' + (30*rew.wave) + ' SCORE';
+    var w1 = ctx.measureText(earn1).width, w2 = ctx.measureText(earn2).width, w3 = ctx.measureText(earn3).width;
+    var gapm = 14*K, tot = w1 + w2 + w3 + gapm*2, ex = W/2 - tot/2;
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#ffd979';
+    ctx.fillText(earn1, ex, ry + 52*K);
+    ctx.fillStyle = '#8fe6ff';
+    ctx.fillText(earn2, ex + w1 + gapm, ry + 52*K);
+    ctx.fillStyle = 'rgba(225,235,255,0.85)';
+    ctx.fillText(earn3, ex + w1 + w2 + gapm*2, ry + 52*K);
+    ctx.textAlign = 'center';
+
+    ctx.strokeStyle = 'rgba(120,150,210,0.22)';
+    ctx.beginPath();
+    ctx.moveTo(rx + 18*K, ry + 70*K); ctx.lineTo(rx + rw - 18*K, ry + 70*K);
+    ctx.stroke();
+
+    /* the next thing he can buy and how close he is to it - the line that has
+       to pull him into one more level */
+    var nu = nextUnlock();
+    var haveC = SAVE.coins + G.coins, haveG = SAVE.gems + G.gems;
+    if (nu){
+      var cost = nu.coins ? nu.coins : nu.gems;
+      var have = nu.coins ? haveC : haveG;
+      var unit = nu.coins ? 'COINS' : 'DIAMONDS';
       ctx.font = '600 ' + Math.round(9*K) + 'px ' + MONO;
-      var sTxt = '+' + (30*G.wave) + ' SCORE';
-      /* some arenas put a bright sign right here (THE TUNNEL's yellow board),
-         so the line gets its own dark pill the way the hint card does - a
-         shadow alone still lost it against that board's white edge */
-      var sW = ctx.measureText(sTxt).width + 34*K;
-      ctx.globalAlpha = 0.92;
-      ctx.fillStyle = 'rgba(8,12,22,0.62)';
-      rr(W/2 - sW/2, H*0.30 + 38*K, sW, 18*K, 9*K); ctx.fill();
-      ctx.strokeStyle = 'rgba(154,208,111,0.38)';
-      ctx.lineWidth = 1;
-      rr(W/2 - sW/2 + 0.5, H*0.30 + 38*K + 0.5, sW - 1, 18*K - 1, 9*K); ctx.stroke();
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = 'rgba(204,238,176,0.98)';
-      spacedText(sTxt, W/2, H*0.30 + 47*K, 2.2*K);
+      ctx.fillStyle = 'rgba(160,185,230,0.72)';
+      spacedText('NEXT UNLOCK', W/2, ry + 88*K, 2.4*K);
+      ctx.font = '800 ' + Math.round(13*K) + 'px ' + MONO;
+      ctx.fillStyle = '#eaf1ff';
+      spacedText(WEAPONS[nu.w].name, W/2, ry + 108*K, 3*K);
+      var bw4 = rw - 60*K, bx4 = W/2 - bw4/2, by4 = ry + 126*K;
+      var f4 = Math.max(0, Math.min(1, have/cost));
+      ctx.fillStyle = 'rgba(255,255,255,0.10)';
+      rr(bx4, by4, bw4, 7*K, 3.5*K); ctx.fill();
+      ctx.fillStyle = have >= cost ? '#9ad06f' : '#5b9bff';
+      rr(bx4, by4, Math.max(4*K, bw4*f4), 7*K, 3.5*K); ctx.fill();
+      ctx.font = '600 ' + Math.round(9*K) + 'px ' + MONO;
+      ctx.fillStyle = have >= cost ? 'rgba(190,240,160,0.95)' : 'rgba(170,195,240,0.8)';
+      spacedText(have >= cost ? ('READY  ·  ' + cost + ' ' + unit) : (Math.min(have, cost) + ' / ' + cost + ' ' + unit),
+                 W/2, ry + 142*K, 2.2*K);
+    } else {
+      ctx.font = '600 ' + Math.round(10*K) + 'px ' + MONO;
+      ctx.fillStyle = 'rgba(190,240,160,0.9)';
+      spacedText('EVERY GUN UNLOCKED', W/2, ry + 110*K, 2.6*K);
     }
+    ctx.font = '600 ' + Math.round(9*K) + 'px ' + MONO;
+    ctx.fillStyle = 'rgba(150,175,220,0.55)';
+    spacedText('TAP TO CONTINUE', W/2, ry + rh - 14*K, 2.4*K);
     ctx.globalAlpha = 1;
   }
 }
@@ -5110,12 +5635,14 @@ function uiButtons(){
     if (prog > 1){
       list.push({ id:'continue', label:'CONTINUE  LEVEL ' + prog, x:W/2-104*K, y:by, w:208*K, h:52*K, primary:true });
       list.push({ id:'newrun', label: newrunArm > 0 ? 'CONFIRM RESET' : 'NEW RUN', x:W/2-104*K, y:by+62*K, w:208*K, h:40*K });
-      list.push({ id:'profile', label:'PROFILE', x:W/2-104*K, y:by+112*K, w:208*K, h:40*K });
-      list.push({ id:'settings', label:'SETTINGS', x:W/2-104*K, y:by+162*K, w:208*K, h:40*K });
+      list.push({ id:'endless', label:'ENDLESS  90s', x:W/2-104*K, y:by+112*K, w:208*K, h:40*K });
+      list.push({ id:'profile', label:'PROFILE', x:W/2-104*K, y:by+162*K, w:208*K, h:40*K });
+      list.push({ id:'settings', label:'SETTINGS', x:W/2-104*K, y:by+212*K, w:208*K, h:40*K });
     } else {
       list.push({ id:'play', label:'PLAY', x:W/2-98*K, y:by, w:196*K, h:52*K, primary:true });
-      list.push({ id:'profile', label:'PROFILE', x:W/2-98*K, y:by+62*K, w:196*K, h:40*K });
-      list.push({ id:'settings', label:'SETTINGS', x:W/2-98*K, y:by+112*K, w:196*K, h:40*K });
+      list.push({ id:'endless', label:'ENDLESS  90s', x:W/2-98*K, y:by+62*K, w:196*K, h:40*K });
+      list.push({ id:'profile', label:'PROFILE', x:W/2-98*K, y:by+112*K, w:196*K, h:40*K });
+      list.push({ id:'settings', label:'SETTINGS', x:W/2-98*K, y:by+162*K, w:196*K, h:40*K });
     }
   } else if (G.state === 'profile'){
     list.push({ id:'back', label:'BACK', x:W/2-112*K, y:H*0.80, w:224*K, h:44*K });
@@ -5123,6 +5650,9 @@ function uiButtons(){
     list.push({ id:'sound', label:'SOUND   ' + (G.settings.sound ? 'ON' : 'OFF'), x:W/2-112*K, y:H*0.36, w:224*K, h:46*K });
     list.push({ id:'shake', label:'SCREEN SHAKE   ' + (G.settings.shake ? 'ON' : 'OFF'), x:W/2-112*K, y:H*0.36+58*K, w:224*K, h:46*K });
     list.push({ id:'back', label:'BACK', x:W/2-112*K, y:H*0.36+62*K+104*K, w:224*K, h:42*K });
+  } else if (G.state === 'endlessover'){
+    list.push({ id:'endless', label:'RUN IT AGAIN', x:W/2-108*K, y:H*0.645, w:216*K, h:48*K, primary:true });
+    list.push({ id:'quit', label:'MENU', x:W/2-108*K, y:H*0.645+58*K, w:216*K, h:40*K });
   } else if (G.state === 'win'){
     list.push({ id:'restart', label:'PLAY AGAIN', x:W/2-108*K, y:H*0.645, w:216*K, h:48*K, primary:true });
     list.push({ id:'quit', label:'MENU', x:W/2-108*K, y:H*0.645+58*K, w:216*K, h:40*K });
@@ -5134,6 +5664,14 @@ function uiButtons(){
     list.push({ id:'quit', label:'QUIT TO MENU', x:W/2-108*K, y:H*0.42+160*K, w:216*K, h:42*K });
   } else if (G.state === 'play'){
     list.push({ id:'pause', label:'', x:W-46*K, y:10*K, w:36*K, h:32*K });
+    /* cycle 98: buying the next gun happens on the level-end card itself */
+    if (G.waveBreakT > 0 && G.zombies.length === 0){
+      var nuBtn = nextUnlock();
+      if (nuBtn && canAfford(nuBtn)){
+        var RPB = rewardPanel();
+        list.push({ id:'unlock', label:'UNLOCK', x:W/2-80*K, y:RPB.ry + 152*K, w:160*K, h:30*K, primary:true });
+      }
+    }
   } else if (G.state === 'over'){
     /* the button resumes the run on the level he died on, so it says so */
     list.push({ id:'restart', label:'RETRY LEVEL ' + (G.wave || 1), x:W/2-108*K, y:H*0.645, w:216*K, h:48*K, primary:true });
@@ -5166,11 +5704,14 @@ function doButton(id){
   audioInit();
   sfxUi();
   if (id !== 'newrun') newrunArm = 0;
-  if (id === 'play'){ startGame(1); return; }
+  if (id === 'play'){ G.mode = 'campaign'; startGame(1); return; }
+  if (id === 'continue'){ G.mode = 'campaign'; startGame(SAVE.progress || 1); return; }
+  if (id === 'endless'){ startEndless(); return; }
   /* RESTART has to mean restart, not throw the run away: from the pause menu it
      replays the level he is on, and from the death screen it puts him back on the
      level he reached, which is what the saved progress and the Enter key already do. */
   if (id === 'restart'){
+    if (G.mode === 'endless'){ bankRun(); startEndless(); return; }
     /* retrying a level keeps what he already earned: dying banks the run, so
        retrying must too, or the coins and kills vanish off the HUD */
     if ((G.state === 'pause' || G.state === 'play') && G.player) bankRun();
@@ -5188,6 +5729,7 @@ function doButton(id){
     newrunArm = 3;
     return;
   }
+  if (id === 'unlock'){ buyUnlock(); return; }
   if (id === 'settings'){ G.state = 'settings'; return; }
   if (id === 'profile'){ G.state = 'profile'; return; }
   if (id === 'back'){ G.state = 'title'; return; }
@@ -5405,13 +5947,32 @@ function drawSheet(){
 
 function drawTitle(){
   drawMenuScene();
+  /* cycle 104: four buttons now, and the lower ones sit over the lit part of
+     the scene - a soft scrim behind the column keeps every label readable */
+  var bs = uiButtons();
+  var x0 = W, x1 = 0, y0 = H, y1 = 0;
+  for (var i = 0; i < bs.length; i++){
+    x0 = Math.min(x0, bs[i].x); x1 = Math.max(x1, bs[i].x + bs[i].w);
+    y0 = Math.min(y0, bs[i].y); y1 = Math.max(y1, bs[i].y + bs[i].h);
+  }
+  var pad = 12*K;
+  if (bs.length){
+    ctx.fillStyle = 'rgba(5,8,16,0.52)';
+    rr(x0 - pad, y0 - pad, (x1 - x0) + pad*2, (y1 - y0) + pad*2, 16*K);
+    ctx.fill();
+  }
   drawButtons();
   if (G.best > 0){
+    /* the best-run line sits above the column when the hint block leaves room,
+       and under it on short screens where the two would collide */
+    var hintBottom = H*0.305 + 53*K + 10*K;
+    var above = y0 - pad - 16*K;
+    var by = (above - hintBottom >= 14*K) ? above : (y1 + pad + 14*K);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = '600 ' + Math.round(10*K) + 'px ' + MONO;
-    ctx.fillStyle = 'rgba(150,175,220,0.6)';
-    spacedText('BEST ' + G.best, W/2, H*0.42 + 128*K, 2.4*K);
+    ctx.fillStyle = 'rgba(150,175,220,0.72)';
+    spacedText('BEST ' + G.best, W/2, by, 2.4*K);
   }
 }
 
@@ -5612,6 +6173,30 @@ function drawProfile(){
 }
 
 /* =====================  win  ===================== */
+function drawEndlessOver(){
+  ctx.fillStyle = 'rgba(5,6,10,0.80)';
+  ctx.fillRect(0, 0, W, H);
+  var cx = W/2;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = '800 ' + Math.round(22*K) + 'px ' + MONO;
+  ctx.fillStyle = G.endlessByDeath ? '#ff6bd0' : '#ffb347';
+  spacedText(G.endlessByDeath ? 'ENDLESS OVER' : 'TIME UP', cx, H*0.315, 4.2*K);
+  ctx.font = '800 ' + Math.round(Math.min(62*K, W*0.19)) + 'px ' + MONO;
+  ctx.fillStyle = '#eaf1ff';
+  ctx.fillText(String(G.score), cx, H*0.40);
+  ctx.font = '600 ' + Math.round(10*K) + 'px ' + MONO;
+  ctx.fillStyle = 'rgba(150,175,220,0.65)';
+  spacedText('SCORE', cx, H*0.455, 2.6*K);
+  spacedText(G.kills + ' KILLS', cx, H*0.503, 1.9*K);
+  var best = SAVE.endlessBest || 0;
+  ctx.fillStyle = (G.score >= best && G.score > 0) ? '#9ad06f' : 'rgba(200,215,245,0.9)';
+  spacedText((G.score >= best && G.score > 0 ? 'NEW BEST  ' : 'BEST  ') + best, cx, H*0.503 + 16*K, 1.8*K);
+  ctx.fillStyle = 'rgba(150,175,220,0.6)';
+  ctx.font = '600 ' + Math.round(9*K) + 'px ' + MONO;
+  spacedText('NINETY SECONDS, ONE THUMB', cx, H*0.56, 2.2*K);
+  drawButtons();
+}
+
 function drawWin(){
   var cx = W/2;
   ctx.fillStyle = 'rgba(5,6,10,0.88)';
@@ -5753,6 +6338,7 @@ function draw(){
   else if (G.state === 'profile') drawProfile();
   else if (G.state === 'pause') drawPause();
   else if (G.state === 'win') drawWin();
+  else if (G.state === 'endlessover') drawEndlessOver();
   else if (G.state === 'over') drawOver();
 }
 
@@ -5780,6 +6366,9 @@ canvas.addEventListener('pointerdown', function(e){
   if (G.state === 'title'){ startGame(SAVE.progress > 1 ? SAVE.progress : 1); return; }
   if (G.state === 'over'){ if (overCardReady()) startGame(G.wave || 1); return; }
   if (G.state !== 'play') return;
+
+  /* cycle 97: the level-end reward panel is tap to continue, anywhere */
+  if (G.waveBreakT > 0 && G.zombies.length === 0){ G.waveBreakT = 0.02; return; }
 
   if (e.pointerType === 'mouse'){
     G.in.mouse.x = p.x; G.in.mouse.y = p.y;
@@ -6173,7 +6762,11 @@ if (Q.get('debug')){
     drawSky:drawSky, drawGround:drawGround, drawAtmosphere:drawAtmosphere, drawForeground:drawForeground,
     drawZombies:drawZombies, drawHUD:drawHUD, drawParts:drawParts, drawRings:drawRings, drawPlayer:drawPlayer,
     LEVEL_MAX:LEVEL_MAX, levelDef:levelDef, ATLINFO:function(){ return { n:ATL_N, k:Object.keys(ATL).length }; }, setArena:function(i){ G.arena = i; makeScenery(i); layoutWorld(); },
-    burst:burst, updateGibs:updateGibs, drawGibs:drawGibs, drawSheet:drawSheet };
+    burst:burst, updateGibs:updateGibs, drawGibs:drawGibs, drawSheet:drawSheet,
+    nextUnlock:nextUnlock, unlocked:unlocked, UNLOCKS:UNLOCKS,
+    shoot:shoot, buyUnlock:buyUnlock, canAfford:canAfford, walletCoins:walletCoins, walletGems:walletGems,
+    initDynPlatforms:initDynPlatforms, updateDyn:updateDyn, playerOnDeck:playerOnDeck, dynGo:dynGo, DYN_WARN:DYN_WARN,
+    dynHint:dynHint, SAVE:SAVE };
 }
 if (SHEET){
   drawSheet();
