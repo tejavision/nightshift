@@ -1289,7 +1289,9 @@ var G = {
 };
 
 /* ---------- saved profile: survives the app being closed ---------- */
-var SAVE = { best:0, bestLevel:1, coins:0, gems:0, kills:0, runs:0, tutorial:0, progress:1, unlocked:{}, endlessBest:0, dynTut:{} };
+/* CYCLE 126 (fix 67): shown on the title screen */
+var GAME_VER = '1.0.2';
+var SAVE = { best:0, bestLevel:1, coins:0, gems:0, kills:0, runs:0, tutorial:0, progress:1, unlocked:{}, endlessBest:0, dynTut:{}, levelBest:{} };
 function loadSave(){
   try {
     var raw = localStorage.getItem('nightshift.save');
@@ -1730,6 +1732,9 @@ function playerOnDeck(p){
 }
 
 function updateDyn(dt){
+  /* CYCLE 124 (fix 34): the reward panel is a stop, but the deck timers kept
+     running under it, so a deck could be spent before he could move again */
+  if (G.waveBreakT > 0) return;
   var any = false;
   for (var i = 0; i < G.platforms.length; i++){
     var p = G.platforms[i];
@@ -1737,9 +1742,13 @@ function updateDyn(dt){
     any = true;
     p.stT += dt;
     var on = playerOnDeck(p);
+    /* CYCLE 125 (fix 35): a break or sink could start the instant his feet
+       touched the deck, with no chance to react to landing on it */
+    if (on) p.onT = (p.onT || 0) + dt; else p.onT = 0;
+    var settled = on && p.onT >= 0.4;
     if (p.st === 'solid'){
       p.cyc -= dt;
-      if (p.cyc <= 0 && (p.kind === 'boom' || p.kind === 'morph' || on)){
+      if (p.cyc <= 0 && (p.kind === 'boom' || p.kind === 'morph' || settled)){
         /* break and sink wait until he is actually standing on them */
         p.st = 'warn'; p.stT = 0; p.warnFor = 0;
         sfxPlatWarn();
@@ -1759,6 +1768,13 @@ function updateDyn(dt){
         if (!on && p.stT >= p.holdT) dynBack(p, i);
       } else {
         p.dx += (p.dir*88*K - p.dx)*Math.min(1, dt*7);
+        /* CYCLE 125 (fix 37): a morph deck carried him sideways with nothing on
+           screen saying the deck was the thing moving */
+        p.trailT = (p.trailT || 0) + dt;
+        if (p.trailT > 0.11){
+          p.trailT = 0;
+          spark(p.x + p.dx + p.w*0.5, p.y + p.dy + 2*K, 2, '#b79bff', 45);
+        }
         if (p.stT >= p.holdT) dynBack(p, i);
       }
     } else if (p.st === 'back'){
@@ -1774,6 +1790,14 @@ function updateDyn(dt){
     }
   }
   return any;
+}
+
+/* how far he is from the nearest edge of this deck, 0 if he is over it */
+function deckEdgeDist(pl){
+  var x0 = pl.x + (pl.dx || 0), x1 = x0 + pl.w, px = G.player.x;
+  if (px < x0) return x0 - px;
+  if (px > x1) return px - x1;
+  return 0;
 }
 
 function dynGo(p, i){
@@ -1796,7 +1820,14 @@ function dynGo(p, i){
     /* it only hurts him if he is actually standing on it when it goes. Standing
        beside it is safe, so the half second of red pulse is always enough to
        get clear, and a firefight next to a bursting deck is not chip damage. */
-    if (playerOnDeck(p)) hurtPlayer(6, cx);
+    if (playerOnDeck(p)) hurtPlayer(6, cx, false, 'deck');
+    /* CYCLE 125 (fix 36): standing beside a bursting deck was completely safe,
+       so the blast had no weight - it now throws him clear of the deck */
+    else if (deckEdgeDist(p) < 42*K && Math.abs((G.player.y - 20*K) - cy) < 70*K){
+      G.player.vx += (G.player.x < cx ? -1 : 1) * 200*K;
+      G.player.vy = Math.min(G.player.vy, -150*K);
+      G.player.onGround = false;
+    }
   } else if (p.kind === 'sink'){
     spark(cx, cy + p.h, 5, '#7fd8ff', 120);
   } else {
@@ -1827,6 +1858,12 @@ function resize(){
 window.addEventListener('resize', resize);
 window.addEventListener('orientationchange', function(){ setTimeout(resize, 120); });
 
+/* CYCLE 114 (fix 66): 12480 reads as 12,480 */
+function num(n){
+  var v = Math.round(n || 0).toString(), out = '';
+  while (v.length > 3){ out = ',' + v.slice(-3) + out; v = v.slice(0, -3); }
+  return v + out;
+}
 function clamp(v,a,b){ return v < a ? a : (v > b ? b : v); }
 
 function spacedText(text, cx, cy, spacing){
@@ -1841,8 +1878,12 @@ function spacedText(text, cx, cy, spacing){
 }
 
 /* =====================  particles  ===================== */
+/* CYCLE 131 (fix 92): a player who turns the shake off is telling us the
+   screen movement bothers him, so the particle count follows the same switch */
+function PFX2(){ return (G.settings && G.settings.calm) ? 0.45 : 1; }
+
 function spark(x, y, n, col, power){
-  n = Math.max(1, Math.round(n*PFX));
+  n = Math.max(1, Math.round(n*PFX*PFX2()));
   for (var i = 0; i < n; i++){
     var a = Math.random()*Math.PI*2, s = (0.2+Math.random())*(power||200)*K;
     G.parts.push({ x:x, y:y, vx:Math.cos(a)*s, vy:Math.sin(a)*s - 30*K,
@@ -1850,7 +1891,7 @@ function spark(x, y, n, col, power){
   }
 }
 function goo(x, y, n){
-  n = Math.max(1, Math.round(n*PFX));
+  n = Math.max(1, Math.round(n*PFX*PFX2()));
   for (var i = 0; i < n; i++){
     var a = Math.random()*Math.PI*2, s = (0.2+Math.random())*180*K;
     G.parts.push({ x:x, y:y, vx:Math.cos(a)*s, vy:Math.sin(a)*s - 60*K,
@@ -1859,7 +1900,7 @@ function goo(x, y, n){
   }
 }
 function smoke(x, y, n, col){
-  n = Math.max(1, Math.round(n*PFX));
+  n = Math.max(1, Math.round(n*PFX*PFX2()));
   for (var i = 0; i < n; i++){
     var a = Math.random()*Math.PI*2, s = (0.1+Math.random())*70*K;
     G.parts.push({ x:x, y:y, vx:Math.cos(a)*s, vy:Math.sin(a)*s - 20*K,
@@ -2128,10 +2169,31 @@ function buyUnlock(){
   spendRun(u.coins || u.gems, !u.coins);
   SAVE.unlocked[u.w] = true;
   persist();
+  /* CYCLE 114 (fix 5): buying it and not holding it was the strangest part */
+  equip(G.player, u.w);
   toast(WEAPONS[u.w].name + ' UNLOCKED');
   sfxGem();
   return true;
 }
+/* CYCLE 114 (fix 10): the guns he can actually hold right now */
+function ownedGuns(){
+  var out = [];
+  for (var k in WEAPONS){ if (unlocked(k)) out.push(k); }
+  return out;
+}
+function cycleGun(p){
+  var g = ownedGuns();
+  if (g.length < 2) return;
+  var i = g.indexOf(p.weapon);
+  var next = g[(i + 1) % g.length];
+  var magBefore = p.mag;
+  equip(p, next);
+  /* no free reload: carrying a full mag into a new gun would make the swap a
+     reload button, so it keeps whatever it had, capped to the new magazine */
+  p.mag = Math.min(magBefore, p.magSize);
+  p.reloading = false;
+}
+
 function nextUnlock(){
   for (var i = 0; i < UNLOCKS.length; i++){ if (!unlocked(UNLOCKS[i].w)) return UNLOCKS[i]; }
   return null;
@@ -2139,13 +2201,13 @@ function nextUnlock(){
 
 var WEAPONS = {
   rifle:   { name:'RIFLE',   mag:14, reload:1.15, interval:0.098, dmg:1, spread:0.035, speed:1650, pellets:1, shake:3.2, kick:26 },
-  smg:     { name:'SMG',     mag:30, reload:1.45, interval:0.062, dmg:1, spread:0.080, speed:1500, pellets:1, shake:2.2, kick:16 },
-  shotgun: { name:'SHOTGUN', mag:6,  reload:1.85, interval:0.62,  dmg:1, spread:0.150, speed:1320, pellets:5, shake:7.5, kick:70 },
+  smg:     { name:'SMG',     mag:30, reload:1.45, interval:0.058, dmg:1, spread:0.055, speed:1500, pellets:1, shake:2.2, kick:16 },
+  shotgun: { name:'SHOTGUN', mag:6,  reload:1.85, interval:0.62,  dmg:1, spread:0.150, speed:1320, pellets:7, shake:7.5, kick:70 },
   /* cycle 98: the two diamond guns. The magnum trades rate for punch - one
      round drops a runner and staggers a brute - and the flamer is a short,
      wide spray that only reaches across a room. */
-  magnum:  { name:'MAGNUM',  mag:6,  reload:1.70, interval:0.46,  dmg:4, spread:0.015, speed:2100, pellets:1, shake:8.0, kick:78, col:'#ffd08a', wide:3.2 },
-  flamer:  { name:'FLAMER',  mag:60, reload:2.30, interval:0.040, dmg:1, spread:0.290, speed:640,  pellets:1, shake:1.0, kick:5,  range:300, col:'#ffb066' }
+  magnum:  { name:'MAGNUM',  mag:6,  reload:1.70, interval:0.46,  dmg:5, spread:0.015, speed:2100, pellets:1, shake:8.0, kick:78, col:'#ffd08a', wide:3.2, pierce:1 },
+  flamer:  { name:'FLAMER',  mag:60, reload:2.30, interval:0.040, dmg:1, spread:0.290, speed:640,  pellets:1, shake:1.0, kick:5,  range:340, col:'#ffb066' }
 };
 
 function solids(){
@@ -2345,6 +2407,9 @@ function buildWave(n){
   G.waveLeft = q.length;
   G.spawnT = L.rest !== undefined ? L.rest : 0.4;
   G.waveBanner = 2.2;
+  /* CYCLE 130 (fix 94): the scenery used to swap in a single frame, which read
+     as a glitch on the level change */
+  if (G.arena !== L.arena && G.arena !== undefined) flashFade(0.55);
   G.arena = L.arena;
   makeScenery(L.arena);
   /* the wave banner already names the level, so no toast here */
@@ -2391,7 +2456,8 @@ function spawnZombie(type){
     dir: left ? 1 : -1, walk: Math.random(),
     hp: isBoss ? (58 + G.wave*7) : d.hp,
     maxHp: isBoss ? (58 + G.wave*7) : d.hp,
-    speed: d.speed*K*Math.min(1.7, 1 + (G.wave-1)*0.045),
+    /* CYCLE 125 (fix 39): endless ramps enemy speed as the clock runs down */
+    speed: d.speed*K*Math.min(1.7, 1 + (G.wave-1)*0.045) * ((G.mode === 'endless' && G.endlessSpd) ? G.endlessSpd : 1),
     dmg: d.dmg, score: d.score, w: d.w*CS, h: d.h*CS,
     hurtT: 0, lunge: 0, jumpT: Math.random()*0.8,
     throwState: 0, throwT: 0, throwCd: 1 + Math.random(),
@@ -2408,7 +2474,17 @@ function spawnZombie(type){
      not now that it can. Measured: a player who backs off and keeps shooting
      needs about 5-15 damage a second, so a boss has to die inside roughly
      fifteen seconds of fire. Bosses now take 0.6 of that curve. */
+  /* CYCLE 114 (fix 13): an enemy that arrives off-screen gets a marker at the
+     edge for most of a second, so it is not a hit out of nowhere */
+  if (!isBoss && (spawnX < G.camX - 4 || spawnX > G.camX + W + 4)){
+    if (!G.marks) G.marks = [];
+    if (G.marks.length < 10) G.marks.push({ x: spawnX < G.camX ? 14*K : W - 14*K, y: Math.max(H*0.16, Math.min(H*0.8, spawnY - 40*K)), t: 0.9, dir: spawnX < G.camX ? -1 : 1 });
+  }
   if (z.boss){ z.hp = z.maxHp = Math.round(z.hp*0.6); }
+  /* CYCLE 114 (fix 1): the curve still put the last two fights past what a
+     player can deal in the time he survives - 253 for the tyrant. Capped. */
+  if (type === 'tyrant') z.hp = z.maxHp = Math.min(z.hp, 120);
+  else if (z.boss) z.hp = z.maxHp = Math.min(z.hp, 110);
   G.zombies.push(z);
 }
 function startGame(startLevel){
@@ -2437,6 +2513,13 @@ function startGame(startLevel){
   G.camX = clamp(G.player.x - W*0.5 + (G.player.dir || 1)*W*0.16, 0, Math.max(0, G.worldW - W));
   G.tut = (SAVE.tutorial || lvl0 > 1) ? 9 : 0;
   G.tutT = 0;
+  /* CYCLE 124 (fix 21): the death card gets a run summary, so the run needs a
+     clock and a tally of which gun did the work */
+  G.runT = 0; G.gunKills = {}; G.smashHint = 0; G.pops = [];
+  /* CYCLE 128 (fix 24): the hint from the death that led here */
+  if (G.hintNext){ toast(G.hintNext); G.hintNext = ''; }
+  /* CYCLE 127 (fix 50): accuracy and time played are what a profile is for */
+  G.shots = 0; G.hits = 0;
 }
 
 /* ---- cycle 104: 90-second endless -------------------------------------
@@ -2483,13 +2566,39 @@ function nearestEnemy(p){
 /* put this run's best score, level, kills, coins and diamonds into the saved
    profile. Dying and winning did this inline; quitting and retrying a level
    used to drop them on the floor. */
+/* CYCLE 124 (fix 18): the profile kept one best for the whole game, so a
+   great run on level 4 and a lucky run on level 19 were the same number. */
+function noteLevelBest(){
+  if (!SAVE.levelBest) SAVE.levelBest = {};
+  var k = 'w' + G.wave;
+  if (G.score > (SAVE.levelBest[k] || 0)) SAVE.levelBest[k] = G.score;
+}
+
 function bankRun(){
+  noteLevelBest();
   if (G.score > SAVE.best){ SAVE.best = G.score; G.best = G.score; }
   if (G.wave > SAVE.bestLevel) SAVE.bestLevel = G.wave;
   SAVE.kills += G.kills;
   SAVE.coins += G.coins; SAVE.gems += G.gems;
+  SAVE.shots = (SAVE.shots || 0) + (G.shots || 0);
+  SAVE.hits = (SAVE.hits || 0) + (G.hits || 0);
+  SAVE.secs = (SAVE.secs || 0) + (G.runT || 0);
   SAVE.runs++;
   persist();
+}
+
+/* CYCLE 128 (fix 24): the tutorial explains a mechanic once, at the start of a
+   run. The moment a player needs it again is the moment it just killed him, so
+   the death is turned into the one hint that would have saved that life. */
+function killerHint(){
+  var k = String(G.killer || '');
+  if (k.indexOf('runner') >= 0) return 'RUNNERS LUNGE - STEP BACK';
+  if (k.indexOf('spitter') >= 0) return 'SPIT ARCS - MOVE SIDEWAYS';
+  if (k.indexOf('slam') >= 0 || k.indexOf('smash') >= 0) return 'JUMP THE GROUND WAVE';
+  if (k.indexOf('deck') >= 0) return 'DECKS PULSE BEFORE THEY GO';
+  if (k.indexOf('bomb') >= 0 || k.indexOf('thrower') >= 0) return 'WATCH THE ARC, NOT THE THROWER';
+  if (k.indexOf('tyrant') >= 0 || k.indexOf('boss') >= 0) return 'THE BOSS HURTS ON CONTACT';
+  return '';
 }
 
 function die(){
@@ -2498,6 +2607,7 @@ function die(){
      level card - there is no level to retry */
   if (G.mode === 'endless'){ endEndless(true); return; }
   G.state = 'over';
+  noteLevelBest();
   G.deadT = 0;
   G.player.alive = false;
   G.player.deathT = 0;
@@ -2510,6 +2620,10 @@ function die(){
   if (G.wave > SAVE.bestLevel) SAVE.bestLevel = G.wave;
   SAVE.kills += G.kills;
   SAVE.coins += G.coins; SAVE.gems += G.gems;
+  G.hintNext = killerHint();
+  SAVE.shots = (SAVE.shots || 0) + (G.shots || 0);
+  SAVE.hits = (SAVE.hits || 0) + (G.hits || 0);
+  SAVE.secs = (SAVE.secs || 0) + (G.runT || 0);
   SAVE.runs++;
   persist();
   sfxHurt();
@@ -2519,6 +2633,7 @@ function die(){
 function winGame(){
   if (G.state !== 'play') return;
   G.state = 'win';
+  noteLevelBest();
   G.won = true;
   G.deadT = 0;
   if (G.score > SAVE.best){ SAVE.best = G.score; G.best = G.score; }
@@ -2526,6 +2641,9 @@ function winGame(){
   SAVE.progress = LEVEL_MAX;
   SAVE.kills += G.kills;
   SAVE.coins += G.coins; SAVE.gems += G.gems;
+  SAVE.shots = (SAVE.shots || 0) + (G.shots || 0);
+  SAVE.hits = (SAVE.hits || 0) + (G.hits || 0);
+  SAVE.secs = (SAVE.secs || 0) + (G.runT || 0);
   SAVE.runs++;
   persist();
   sfxLevelUp();
@@ -2533,25 +2651,48 @@ function winGame(){
 }
 
 /* =====================  player  ===================== */
+/* CYCLE 124 (fix 27): a thumb on glass cannot hold a line, so a shot that is
+   already within 30 degrees of an enemy gets pulled a few degrees toward it.
+   Gentle on purpose - it closes the gap a thumb leaves, it does not aim. */
+function aimAssist(p, ang){
+  var bd = 1e9, target = null, i, z, d, a2, diff, sn;
+  for (i = 0; i < G.zombies.length; i++){
+    z = G.zombies[i];
+    if (z.dying) continue;
+    d = Math.abs(z.x - p.x);
+    if (d > 420*K || d >= bd) continue;
+    a2 = Math.atan2((z.y - z.h*0.5) - (p.y - 30*CS), z.x - p.x);
+    diff = Math.abs(Math.atan2(Math.sin(a2 - ang), Math.cos(a2 - ang)));
+    if (diff <= 0.52){ bd = d; target = a2; }
+  }
+  if (target === null) return ang;
+  sn = Math.sin(target - ang) >= 0 ? 1 : -1;
+  diff = Math.abs(Math.atan2(Math.sin(target - ang), Math.cos(target - ang)));
+  return ang + sn*Math.min(0.09, diff*0.6);
+}
+
 function shoot(p){
   var Wp = WEAPONS[p.weapon] || WEAPONS.rifle;
   if (p.reloading || p.mag <= 0 || p.fireT > 0) return;
   p.mag--;
   p.fireT = Wp.interval;
+  G.shots = (G.shots || 0) + 1;
   p.flash = 1;
   p.recoil = 1;
   var i, a, mx, my;
+  var aimed = aimAssist(p, p.aim);
   for (i = 0; i < Wp.pellets; i++){
-    a = p.aim + (Math.random() - 0.5) * Wp.spread;
+    a = aimed + (Math.random() - 0.5) * Wp.spread;
     /* bullets start at the chest and sweep out, so a zombie that has closed
        to arm's length still gets hit on the first frame */
     mx = p.x;
     my = p.y - 30*CS;
     G.bullets.push({ x:mx, y:my, vx:Math.cos(a)*Wp.speed*K, vy:Math.sin(a)*Wp.speed*K,
-                     life: Wp.range ? Wp.range/Wp.speed : 0.7, dmg:Wp.dmg, col:Wp.col, wide:Wp.wide });
+                     life: Wp.range ? Wp.range/Wp.speed : 0.7, dmg:Wp.dmg, col:Wp.col, wide:Wp.wide,
+                     pierce: Wp.pierce || 0, w:p.weapon });
     spark(p.x + Math.cos(a)*24*CS, p.y - 30*CS + Math.sin(a)*24*CS, 2, '#dfe9ff', 90);
   }
-  a = p.aim;
+  a = aimed;
   mx = p.x + Math.cos(a)*24*CS;
   my = p.y - 30*CS + Math.sin(a)*24*CS;
   shell(mx, my, Math.cos(a) >= 0 ? 1 : -1);
@@ -2579,6 +2720,43 @@ function startReload(p){
   p.reloadMax = Wp.reload;
   sfxReload();
 }
+/* =====================  CYCLE 112: health comes back  =====================
+   He asked for health to slowly increase when he is away from enemies, and it
+   closes a real gap: damage carries from level to level and there is no other
+   way to get it back. The rule is deliberate rather than a trickle - no hit and
+   no enemy within reach for REGEN.delay seconds, then REGEN.rate a second up to
+   full health, and any hit or any enemy closing stops it dead. Both numbers are
+   measured, not chosen: see the notes in the changelog for that cycle. */
+var REGEN = { delay:3.5, rate:4 };
+
+function enemyNear(){
+  var p = G.player;
+  if (!p) return false;
+  for (var i = 0; i < G.zombies.length; i++){
+    var z = G.zombies[i];
+    if (!z || z.dying || z.dead) continue;
+    if (Math.abs(p.x - z.x) < z.w/2 + 70*K &&
+        Math.abs((p.y - 24*K) - (z.y - z.h*0.5)) < z.h*0.5 + 80*K) return true;
+  }
+  return false;
+}
+
+function updateRegen(dt){
+  var p = G.player;
+  if (!p || G.state !== 'play' || p.hp <= 0) return;
+  if (enemyNear()) p.regenHold = REGEN.delay;
+  if ((p.regenHold || 0) > 0){ p.regenHold = Math.max(0, p.regenHold - dt); p.regening = 0; return; }
+  if (p.hp >= 100){ p.regening = 0; return; }
+  p.hp = Math.min(100, p.hp + REGEN.rate*dt);
+  p.regening = 1;
+  /* a small green fleck so it is visible that something is coming back */
+  if (Math.random() < 0.10){
+    G.parts.push({ x: p.x + (Math.random() - 0.5)*22*K, y: p.y - 10*K - Math.random()*30*K,
+      vx: (Math.random() - 0.5)*14*K, vy: -26*K - Math.random()*18*K,
+      life: 0.45, max: 0.6, size: (1.4 + Math.random()*1.6)*K, col: 'rgba(140,235,150,0.75)', grav: 0.05 });
+  }
+}
+
 function updatePlayer(dt){
   var p = G.player;
   var L = G.in.left, R = G.in.right, m = G.in.mouse, keys = G.in.keys;
@@ -2725,15 +2903,25 @@ function updatePlayer(dt){
   p.invuln = Math.max(0, p.invuln - dt);
 }
 
-function hurtPlayer(dmg, fromX, big){
+function hurtPlayer(dmg, fromX, big, src){
   var p = G.player;
   if (p.invuln > 0 || G.state !== 'play') return;
+  /* CYCLE 128 (fix 49): one assist switch, applied at the single door every
+     hit comes through, so it cannot miss a damage site */
+  if (G.settings.assist) dmg = Math.max(1, Math.round(dmg*0.7));
+  /* CYCLE 110: every hit is logged with where it came from. Boss balance was
+     being guessed at from a total; this makes "what is actually killing him" a
+     measurement instead. Capped, so it costs nothing to leave in. */
+  if (!G.dmgLog) G.dmgLog = [];
+  G.dmgLog.push({ t:+(G.t || 0).toFixed(2), dmg:dmg, src:src || '?' });
+  if (G.dmgLog.length > 80) G.dmgLog.shift();
   /* CYCLE 80: the level is over, so nothing can take a life off him. A bomb
      still in the air when the last enemy died used to land during the LEVEL
      CLEAR beat - 14 damage out of a run he had just won, with nothing left to
      fight and the banner already up saying he had cleared it. */
   if (G.waveBreakT > 0) return;
   p.hp -= dmg;
+  p.regenHold = REGEN.delay;      /* CYCLE 112: a hit stops the regen dead */
   /* CYCLE 108: a boss hit buys longer than a grunt's. At the old numbers three
      touches in two and a half seconds was the whole fight - measured: a player
      who backs off and keeps shooting died 11-13s into every boss level and
@@ -2749,7 +2937,8 @@ function hurtPlayer(dmg, fromX, big){
   p.vy = Math.min(p.vy, -160*K);
   goo(p.x, p.y - 26*K, 6);
   sfxHurt();
-  if (p.hp <= 0){ p.hp = 0; die(); }
+  /* CYCLE 114 (fix 2): remember what landed the killing blow */
+  if (p.hp <= 0){ p.hp = 0; G.killer = src || '?'; die(); }
 }
 
 /* =====================  zombies  ===================== */
@@ -2757,12 +2946,31 @@ function hurtPlayer(dmg, fromX, big){
    Faces the player, walks, jumps at a ledge, hurts on contact, and gets
    removed once it leaves the arena. Each behaviour above only decides how
    it gets to that point. */
+/* CYCLE 110: the shove a boss gets after landing a hit. Measured first: 84 of
+   the 120 damage in a level 15 fight and 112 of 112 on level 20 came from
+   contact alone - the boss simply stayed on him between hits. */
+function bossRecoil(z, p){
+  z.vx = (z.x > p.x ? 1 : -1) * 210*K;
+  if (z.onGround) z.vy = -150*K;
+  z.charge = 0; z.wind = 0;
+  z.recoverT = 0.55;
+  /* a flying boss steers every frame, so the shove means nothing to it unless
+     the flight ends too - which is exactly what the tyrant was doing */
+  z.flyT = 0; z.flySlideT = 0; z.flyCd = Math.max(z.flyCd || 0, 2.0);
+}
+
 function enemyTouch(z){
   var p = G.player;
   var cdx = p.x - z.x, cdy = (p.y - 24*K) - (z.y - z.h*0.5);
   if (!z.dig && Math.abs(cdx) < (z.w/2 + 12*K) && Math.abs(cdy) < (z.h*0.5 + 24*K)){
     z.lunge = 1;
-    hurtPlayer(z.dmg, z.x, !!(z.boss || z.tyrant));
+    hurtPlayer(z.dmg, z.x, !!(z.boss || z.tyrant), 'touchA:' + (z.type || 'z'));
+    /* CYCLE 110: a boss that lands a hit is shoved back off him instead of
+       sitting on top of him. Measured first: 84 of the 120 damage in a level 15
+       fight and 112 of 112 on level 20 came from contact alone, because the
+       boss simply stayed on him between hits. The shove gives him the window
+       to move and reads as the boss recoiling from its own swing. */
+    if (z.boss || z.tyrant) bossRecoil(z, p);
   }
 }
 
@@ -2991,7 +3199,7 @@ function deathBlast(z){
   var dx = p.x - z.x, dy = (p.y - 24*K) - (z.y - 22*K);
   var d = Math.sqrt(dx*dx + dy*dy);
   var r = 104*K;
-  if (d < r) hurtPlayer(20, z.x);
+  if (d < r) hurtPlayer(20, z.x, false, 'blast');
   goo(z.x, z.y - 22*K, 26);
   smoke(z.x, z.y - 22*K, 10, 'rgba(180,220,120,0.30)');
   G.rings.push({ x:z.x, y:z.y - 22*K, r:6*K, max:120*K, t:0, dur:0.4, col:'rgba(190,240,130,0.55)' });
@@ -3000,7 +3208,13 @@ function deathBlast(z){
 
 /* a splitter's death: two crawlers out of the one body */
 function deathSplit(z){
+  /* CYCLE 125 (fix 46): a splitter's children were spawned outside any cap, so
+     a nest of splitters could multiply past what the screen can hold */
+  var live = 0;
+  for (var li = 0; li < G.zombies.length; li++) if (!G.zombies[li].dying) live++;
+  if (live >= 18) return;
   for (var s = 0; s < 2; s++){
+    if (live + s >= 18) break;
     spawnZombie('crawler');
     var c = G.zombies[G.zombies.length - 1];
     c.x = z.x + (s ? 16*K : -16*K);
@@ -3042,6 +3256,9 @@ function updateZombies(dt){
       var dgy = groundUnder(z.x, z.y);
       if (z.y >= dgy){ z.y = dgy; z.vy = 0; z.vx *= 0.4; }
       if (z.deathT > 0.55){
+        /* CYCLE 125 (fix 43): corpses lived seven seconds each with no cap, so
+           a heavy wave could leave forty bodies on screen at once */
+        if (G.corpses.length >= 20) G.corpses.shift();
         G.corpses.push({ x:z.x, y:z.y, type:z.type, dir:z.dir, t:0, walk:z.walk,
                          sprawl: Math.random()*0.5 - 0.15, flip: Math.random() < 0.25 });
         G.zombies.splice(i, 1);
@@ -3137,7 +3354,7 @@ function updateZombies(dt){
       moveX(z, z.w, z.h, dt);
       moveY(z, z.w, z.h, dt);
       var sdx = p.x - z.x, sdy = (p.y - 24*K) - (z.y - z.h*0.5);
-      if (!z.dying && Math.abs(sdx) < (z.w/2 + 11*K) && Math.abs(sdy) < (z.h*0.5 + 22*K)) hurtPlayer(z.dmg*0.6, z.x);
+      if (!z.dying && Math.abs(sdx) < (z.w/2 + 11*K) && Math.abs(sdy) < (z.h*0.5 + 22*K)) hurtPlayer(z.dmg*0.6, z.x, false, 'lunge');
       if (z.y > H + 200*K) G.zombies.splice(i, 1);
       continue;
     }
@@ -3154,7 +3371,7 @@ function updateZombies(dt){
           G.rings.push({ x:z.x, y:z.y, r:3*K, max:52*K, t:0, dur:0.34, col:'rgba(190,160,255,0.85)' });
           shakeAdd(4*K);
           sfxSlam();
-          if (Math.abs(p.x - z.x) < 58*K && Math.abs(p.y - z.y) < 52*K) hurtPlayer(z.dmg, z.x);
+          if (Math.abs(p.x - z.x) < 58*K && Math.abs(p.y - z.y) < 52*K) hurtPlayer(z.dmg, z.x, false, 'pounce');
         }
       } else if (z.crouch > 0){
         z.crouch += dt;
@@ -3184,7 +3401,7 @@ function updateZombies(dt){
       moveY(z, z.w, z.h, dt);
       var ldx = p.x - z.x, ldy = (p.y - 24*K) - (z.y - z.h*0.5);
       if (!z.dying && Math.abs(ldx) < (z.w/2 + 12*K) && Math.abs(ldy) < (z.h*0.5 + 24*K)){
-        z.lunge = 1; hurtPlayer(z.dmg, z.x);
+        z.lunge = 1; hurtPlayer(z.dmg, z.x, false, 'touch:' + (z.type || 'z'));
       }
       if (z.y > H + 200*K) G.zombies.splice(i, 1);
       continue;
@@ -3217,7 +3434,13 @@ function updateZombies(dt){
     var cdx = p.x - z.x, cdy = (p.y - 24*K) - (z.y - z.h*0.5);
     if (!z.dying && Math.abs(cdx) < (z.w/2 + 12*K) && Math.abs(cdy) < (z.h*0.5 + 24*K)){
       z.lunge = 1;
-      hurtPlayer(z.dmg, z.x, !!(z.boss || z.tyrant));
+      hurtPlayer(z.dmg, z.x, !!(z.boss || z.tyrant), 'touchB:' + (z.type || 'z'));
+    /* CYCLE 110: a boss that lands a hit is shoved back off him instead of
+       sitting on top of him. Measured first: 84 of the 120 damage in a level 15
+       fight and 112 of 112 on level 20 came from contact alone, because the
+       boss simply stayed on him between hits. The shove gives him the window
+       to move and reads as the boss recoiling from its own swing. */
+    if (z.boss || z.tyrant) bossRecoil(z, p);
     }
 
     if (z.y > H + 200*K || z.x < -200*K || z.x > G.worldW + 200*K) G.zombies.splice(i, 1);
@@ -3241,6 +3464,22 @@ function updateZombies(dt){
 /* ---- boss: telegraphs, charges, slams, and spits a volley when hurt ----
    Every attack starts with a readable wind-up: it squats, the violet aura
    pulls in, and the ground shakes a little before anything moves. */
+/* CYCLE 132 (fix 32): a boss used to be able to charge at a player standing on
+   a deck above it, running into the underside of the deck instead. A charge now
+   needs an empty band between the two of them. */
+function chargeClear(z, p){
+  var s = solids(), i, pl;
+  var lo = Math.min(z.y, p.y) - 8*K, hi = Math.max(z.y, p.y) - 4*K;
+  for (i = 0; i < s.length; i++){
+    pl = s[i];
+    /* a deck that sits between the two of them in height, with him standing on
+       it, is the deck the charge would break itself against */
+    if (pl.y <= lo || pl.y >= hi) continue;
+    if (p.x > pl.x - 6*K && p.x < pl.x + pl.w + 6*K) return false;
+  }
+  return true;
+}
+
 function bossTick(z, dt, dx, dy, idx){
   var p = G.player;
   z.chargeCd = Math.max(0, z.chargeCd - dt);
@@ -3256,6 +3495,13 @@ function bossTick(z, dt, dx, dy, idx){
   /* "cannot get to him" is measured, not guessed: if the distance has not
      come down for a second and a half while it is not attacking, or the
      player is clearly above it, that is a boss that cannot reach. */
+  /* CYCLE 110: for half a second after it lands a hit it is recovering - it
+     does not charge or close, which is the player's window to move */
+  if ((z.recoverT || 0) > 0){
+    z.recoverT -= dt;
+    z.vx *= (1 - 3.2*dt);
+    z.charge = 0; z.wind = 0;
+  }
   var gap = Math.abs(dx) + Math.abs(dy)*0.5;
   if (z.bestGap === undefined || gap < z.bestGap - 6*K){ z.bestGap = gap; z.stallT = 0; }
   else z.stallT = (z.stallT || 0) + dt;
@@ -3282,7 +3528,14 @@ function bossTick(z, dt, dx, dy, idx){
       G.rings.push({ x:z.x, y:z.y - 6*K, r:14*K, max:330*K, t:0, dur:0.55, col:'rgba(255,170,90,0.75)' });
       G.rings.push({ x:z.x, y:z.y - 6*K, r:8*K, max:200*K, t:0, dur:0.40, col:'rgba(255,235,190,0.6)' });
       shakeAdd(14*K);
-      if (Math.abs(p.x - z.x) < 330*K && p.y > z.y - 200*K) hurtPlayer(16, z.x);
+      /* CYCLE 111: this used to hurt him in the same frame the roar played, so
+         a 330px wave was unavoidable damage with only a sound cue. It is now a
+         wave that travels out from the boss's feet: it reaches him a moment
+         later, and it only touches anyone standing on the ground, so a jump
+         clears it. */
+      z.smashT = 0.30; z.smashX = z.x; z.smashY = z.y; z.smashHit = false;
+      /* CYCLE 124 (fix 33): the ground wave is jumpable and nothing ever said so */
+      if (!G.smashHint){ G.smashHint = 1; toast('JUMP THE WAVE'); }
       z.reachCd = 1.8;
     } else if (flavour && reach === 'leap'){
       sfxBossRoar();
@@ -3294,6 +3547,17 @@ function bossTick(z, dt, dx, dy, idx){
       z.flyT = 2.0; z.flyCd = 4.2; z.telegraph = 0; z.reachTries = 0;
       sfxBossRoar();
       G.rings.push({ x:z.x, y:z.y - z.h*0.4, r:10*K, max:120*K, t:0, dur:0.35, col:'rgba(200,160,255,0.6)' });
+    }
+  }
+  /* CYCLE 111: the ground wave lands when it reaches him, not when it starts */
+  if ((z.smashT || 0) > 0){
+    z.smashT -= dt;
+    var sdx2 = Math.abs(p.x - z.smashX);
+    if (!z.smashHit && z.smashT <= 0){
+      z.smashHit = true;
+      /* it runs along the floor: jump and it passes under him */
+      var onFloor = p.onGround || p.y > G.groundY - 26*K;
+      if (sdx2 < 330*K && onFloor && p.y > z.smashY - 200*K) hurtPlayer(16, z.smashX, true, 'smash');
     }
   }
   z.gravMul = (z.flyT || 0) > 0 ? 0 : 1;
@@ -3400,14 +3664,16 @@ function bossTick(z, dt, dx, dy, idx){
       sfxSpit();
       G.rings.push({ x:z.x, y:z.y - 40*CS, r:6*K, max:40*K, t:0, dur:0.3, col:'rgba(255,140,190,0.7)' });
     }
-  } else if (z.chargeCd <= 0 && Math.abs(dx) < 460*K && Math.abs(dy) < 150*K){
+  } else if (z.chargeCd <= 0 && Math.abs(dx) < 460*K && Math.abs(dy) < 150*K && chargeClear(z, p)){
     z.wind = 0.75;
     z.chargeCd = enraged ? 3.2 : 4.2;
     sfxBossWind();
   } else {
     var wantDir = Math.abs(dx) > 12*K ? (dx > 0 ? 1 : -1) : 0;
     z.want = wantDir;
-    z.vx = wantDir * z.speed * (enraged ? 1.35 : 1);
+    /* CYCLE 110: while it is recoiling from a hit it does not walk back in -
+       otherwise the shove is overwritten by its own chase on the next line */
+    if ((z.recoverT || 0) <= 0) z.vx = wantDir * z.speed * (enraged ? 1.35 : 1);
     /* cycle 100: reach. A boss that walked into a deck, or whose player stood
        up on one, used to stand at the bottom of it for the rest of the level.
        Now it vaults - a hop that clears its own height - whenever it is stuck
@@ -3436,7 +3702,10 @@ function bossTick(z, dt, dx, dy, idx){
   var cdx = p.x - z.x, cdy = (p.y - 24*K) - (z.y - z.h*0.5);
   if (!z.dying && Math.abs(cdx) < (z.w/2 + 14*K) && Math.abs(cdy) < (z.h*0.5 + 26*K)){
     z.lunge = 1;
-    hurtPlayer(z.dmg, z.x);
+    /* this is the boss's own contact check - the one that actually lands its
+       hits - so it carries the boss i-frames and the recoil below */
+    hurtPlayer(z.dmg, z.x, true, 'contact:' + (z.type || 'z'));
+    bossRecoil(z, p);
   }
 
   if (z.y > H + 200*K || z.x < -240*K || z.x > G.worldW + 240*K) G.zombies.splice(idx, 1);
@@ -3460,7 +3729,7 @@ function slamBoss(z){
     spark(z.x + side*(18 + i*10)*K, z.y - 4*K, 2, '#8fbf6a', 220);
   }
   sfxHit();
-  if (Math.abs(p.x - z.x) < 175*K && p.onGround) hurtPlayer(18, z.x);
+  if (Math.abs(p.x - z.x) < 175*K && p.onGround) hurtPlayer(18, z.x, true, 'slam');
 }
 
 /* =====================  projectiles  ===================== */
@@ -3501,6 +3770,9 @@ function updateBullets(dt){
       if (z.dying) continue;
       /* underground: a burrower is not there to shoot */
       if (z.dig) continue;
+      /* CYCLE 114 (fix 8): a piercing round remembers what it has already gone
+         through, so the second hit lands on the next body and not the same one */
+      if (b.done && b.done.indexOf(z) >= 0) continue;
       var cy = z.y - z.h*0.55;
       /* the hit box is the body he can see, head to feet. A circle around the
          chest left the legs unhittable and let a ledge swallow the bullet
@@ -3526,7 +3798,8 @@ function updateBullets(dt){
         /* armour, and a warden's buff on top of it */
         var dmul = (ZT[z.type] && ZT[z.type].armor) ? ZT[z.type].armor : 1;
         if (z.buffArmor > 0) dmul *= 0.55;
-        z.hp -= (b.dmg || 1) * dmul;
+        var dmgShown = (b.dmg || 1) * dmul;   /* CYCLE 131 (fix 47) */
+        z.hp -= dmgShown;
         z.hurtT = 0.16;
         z.flinch = z.heavy ? 0 : 0.16;
         z.knock = z.heavy ? 0 : (b.vx > 0 ? 1 : -1) * (z.boss ? 12*K : 46*K);
@@ -3542,7 +3815,20 @@ function updateBullets(dt){
           G.rings.push({ x:z.x, y:z.y - z.h*0.5, r:10*K, max:150*K, t:0, dur:0.5, col:'rgba(255,120,190,0.8)' });
         }
         goo(b.x, b.y, 3);
+        /* CYCLE 129 (fix 75): a hit was a handful of sparks; a ring makes the
+           impact read at a glance, and only for real damage */
+        G.rings.push({ x:b.x, y:b.y, r:2*K, max:16*K, t:0, dur:0.16, col:'rgba(255,240,200,0.65)' });
         hitSomething = true;
+        if (!b.counted){ b.counted = 1; G.hits = (G.hits || 0) + 1; }
+        /* CYCLE 131 (fix 47): the weapon stats were invisible in play - a
+           number off the hit shows what the gun actually does */
+        if (G.settings.dmgNum){
+          if (!G.pops) G.pops = [];
+          if (G.pops.length < 14){
+            G.pops.push({ x:b.x + (Math.random()-0.5)*10*K, y:b.y - 6*K, t:0,
+                          text:'' + Math.round(dmgShown), col:'#ffd0d8' });
+          }
+        }
         if (z.hp <= 0){
           /* killed: the body comes apart. burst() throws the pieces out from
              the wound and the zombie is gone this same frame, so the kill
@@ -3552,9 +3838,23 @@ function updateBullets(dt){
           if (ZT[z.type] && ZT[z.type].boom) deathBlast(z);
           if (ZT[z.type] && ZT[z.type].split) deathSplit(z);
           G.kills++;
+          if (!G.gunKills) G.gunKills = {};
+          G.gunKills[b.w || 'rifle'] = (G.gunKills[b.w || 'rifle'] || 0) + 1;
           G.score += z.score;
           addPool(z.x, groundUnder(z.x, z.y), z.type);
           dropCoins(z.x, cy, z.coin || 1, !!z.boss);
+          /* CYCLE 114 (fix 3): the only way back up was standing still for
+             three and a half seconds. Hulks and wardens now leave a heart. */
+          if ((z.type === 'hulk' || z.type === 'warden') && Math.random() < 0.35){
+            G.pickups.push({ kind:'heart', x:z.x, y:cy, vx:(Math.random()-0.5)*60*K, vy:-150*K,
+              t:0, life:16, rot:0, spin:0, mag:0 });
+          }
+          /* CYCLE 124 (fix 23): diamonds only came from clearing a level, so the
+             two diamond guns were a wait of ten-plus levels. The two heavy types
+             now drop one in five. */
+          if ((z.type === 'hulk' || z.type === 'warden') && Math.random() < 0.20){
+            dropCoins(z.x, cy, 0, true);
+          }
           G.hitStop = z.boss ? 0.11 : 0.055;
           shakeAdd(z.boss ? 16*K : 5*K);
           if (z.boss){
@@ -3566,12 +3866,19 @@ function updateBullets(dt){
             G.rings.push({ x:z.x, y:z.y - z.h*0.5, r:8*K, max:130*K, t:0, dur:0.36, col:'rgba(255,255,255,0.85)' });
             shakeAdd(28*K);
             sfxSlam();
-            dropWeapon(z.x, z.y); toast('ALPHA DOWN'); G.gems += 2;
+            dropWeapon(z.x, z.y);
+            /* CYCLE 129 (fix 93): the boss kill shared the small toast every
+               pickup uses; it now takes the big one */
+            G.toastBig = 1; toast('ALPHA DOWN'); G.gems += 2;
           }
           else if (Math.random() < 0.15 && gunsOnFloor() === 0) dropWeapon(z.x, z.y);
           G.zombies.splice(j, 1);
         } else {
           sfxHit();
+          /* CYCLE 114 (fix 8): a magnum round goes through one more body. The
+             bullet has to survive the frame too, or the pass-through only
+             reaches a second enemy standing in the same slice of space. */
+          if (b.pierce > 0){ b.pierce--; (b.done = b.done || []).push(z); hitSomething = false; break; }
         }
         break;
       }
@@ -3610,7 +3917,7 @@ function updateBullets(dt){
       goo(gl.x, gl.y, 5);
       spark(gl.x, gl.y, 6, '#d6ff8c', 190);
       G.rings.push({ x:gl.x, y:gl.y, r:2*K, max:22*K, t:0, dur:0.26, col:'rgba(220,255,140,0.75)' });
-      if (hitPlayer || (Math.abs(gl.x - gp.x) < 34*K && Math.abs(gl.y - (gp.y - 24*K)) < 40*K)) hurtPlayer(9, gl.x);
+      if (hitPlayer || (Math.abs(gl.x - gp.x) < 34*K && Math.abs(gl.y - (gp.y - 24*K)) < 40*K)) hurtPlayer(9, gl.x, false, 'glob');
       G.globs.splice(gq, 1);
     }
   }
@@ -3636,7 +3943,7 @@ function updateBullets(dt){
       goo(bo.x, bo.y, 8);
       shakeAdd(9*K);
       if (hitP || Math.abs(bo.x - p.x) < 70*K && Math.abs(bo.y - (p.y-24*K)) < 80*K){
-        hurtPlayer(14, bo.x);
+        hurtPlayer(14, bo.x, false, 'bomb');
       }
       G.bombs.splice(q, 1);
     }
@@ -3684,7 +3991,7 @@ function updatePickups(dt){
     var k = G.pickups[i];
     k.t += dt; k.life -= dt;
 
-    if (k.kind === 'coin' || k.kind === 'gem'){
+    if (k.kind === 'coin' || k.kind === 'gem' || k.kind === 'heart'){
       /* they arc out, land, then fly to the player once he is close */
       k.vy += GRAV*dt*0.9;
       k.x += k.vx*dt; k.y += k.vy*dt;
@@ -3701,8 +4008,21 @@ function updatePickups(dt){
           k.y += dy/d * 520*K*dt;
         }
         if (d2 < (22*K)*(22*K)){
-          if (k.kind === 'gem'){ G.gems++; G.levelGems++; sfxGem(); spark(k.x, k.y, 10, '#9ad8ff', 140); }
-          else { G.coins++; G.levelCoins++; sfxCoin(); }
+          if (k.kind === 'heart'){
+            p.hp = Math.min(100, p.hp + 20);
+            sfxHeart(); spark(k.x, k.y, 12, '#8ceb96', 150);
+          }
+          else if (k.kind === 'gem'){
+            G.gems++; G.levelGems++; sfxGem(); spark(k.x, k.y, 10, '#9ad8ff', 140);
+            if (!G.pops) G.pops = [];
+            if (G.pops.length < 14) G.pops.push({ x:k.x, y:k.y, t:0, text:'+1', col:'#9ad8ff' });
+          }
+          else {
+            G.coins++; G.levelCoins++; sfxCoin();
+            /* CYCLE 129 (fix 71): the coin vanished with a sound and nothing else */
+            if (!G.pops) G.pops = [];
+            if (G.pops.length < 14) G.pops.push({ x:k.x, y:k.y, t:0, text:'+1', col:'#ffd979' });
+          }
           G.pickups.splice(i, 1);
           continue;
         }
@@ -3836,12 +4156,26 @@ function update(dt){
   if (G.state !== 'play') return;
 
   if (G.waveBanner > 0) G.waveBanner = Math.max(0, G.waveBanner - dt);
+  G.runT = (G.runT || 0) + dt;
 
   if (G.toast > 0) G.toast = Math.max(0, G.toast - dt);
   if (G.toast <= 0 && G.toastQ && G.toastQ.length){ G.toastText = G.toastQ.shift(); G.toast = 1.9; }
 
   updateDyn(dt);
+  if (G.pops && G.pops.length){
+    for (var pj = G.pops.length - 1; pj >= 0; pj--){
+      G.pops[pj].t += dt;
+      if (G.pops[pj].t > 0.7) G.pops.splice(pj, 1);
+    }
+  }
+  if (G.marks && G.marks.length){
+    for (var mi = G.marks.length - 1; mi >= 0; mi--){
+      G.marks[mi].t -= dt;
+      if (G.marks[mi].t <= 0) G.marks.splice(mi, 1);
+    }
+  }
   updatePlayer(dt);
+  updateRegen(dt);
 
   /* the camera: follows him with a little lag, never past the ends of the
      world. Everything physical lives in world coordinates; only drawing and
@@ -3850,7 +4184,16 @@ function update(dt){
     /* CYCLE 75: a little look-ahead. Dead centre wasted half the screen behind
        him; with the levels three screens wide he now sits slightly behind the
        middle in the direction he is facing, so more of what is coming is in view. */
-    var lead = (G.player.dir || 1) * W*0.16;
+    /* CYCLE 114 (fix 16): the lead points at the nearest enemy when there is
+       one close, and at his facing when there is not, so backing away from a
+       boss does not point the camera at the empty side of the screen */
+    var leadDir = G.player.dir || 1, nearD = 420*K;
+    for (var ci = 0; ci < G.zombies.length; ci++){
+      var cz = G.zombies[ci];
+      var cdx2 = cz.x - G.player.x;
+      if (Math.abs(cdx2) < nearD){ nearD = Math.abs(cdx2); leadDir = cdx2 >= 0 ? 1 : -1; }
+    }
+    var lead = leadDir * W*0.16;
     var camWant = clamp(G.player.x - W*0.5 + lead, 0, Math.max(0, G.worldW - W));
     G.camX += (camWant - G.camX) * Math.min(1, dt*8);
     if (G.camX < 0) G.camX = 0;
@@ -3860,6 +4203,9 @@ function update(dt){
   if (G.mode === 'endless' && G.state === 'play'){
     G.endlessT -= dt;
     G.endlessLv = Math.max(1, Math.min(LEVEL_MAX, 1 + Math.floor((ENDLESS_TIME - G.endlessT)/6)));
+    /* CYCLE 125 (fix 39): the only ramp was which enemy types appeared, so the
+       last thirty seconds of an endless run felt the same as the first */
+    G.endlessSpd = Math.min(1.4, 1 + 0.02*Math.floor((ENDLESS_TIME - G.endlessT)/10));
     if (G.endlessT <= 0){ G.endlessT = 0; endEndless(); return; }
   }
   updateZombies(dt);
@@ -4914,6 +5260,20 @@ function drawPickups(){
   for (var i = 0; i < G.pickups.length; i++){
     var k = G.pickups[i];
 
+    if (k.kind === 'heart'){
+      /* CYCLE 114 (fix 3): a green cross, so it never reads as a coin */
+      var hg = ctx.createRadialGradient(k.x, k.y, 0, k.x, k.y, 20*K);
+      hg.addColorStop(0, 'rgba(140,235,150,0.30)');
+      hg.addColorStop(1, 'rgba(140,235,150,0)');
+      ctx.fillStyle = hg;
+      ctx.beginPath(); ctx.arc(k.x, k.y, 20*K, 0, Math.PI*2); ctx.fill();
+      ctx.fillStyle = '#8ceb96';
+      ctx.fillRect(k.x - 3*K, k.y - 9*K, 6*K, 18*K);
+      ctx.fillRect(k.x - 9*K, k.y - 3*K, 18*K, 6*K);
+      ctx.fillStyle = 'rgba(255,255,255,0.65)';
+      ctx.fillRect(k.x - 1.4*K, k.y - 7*K, 2.8*K, 5*K);
+      continue;
+    }
     if (k.kind === 'coin' || k.kind === 'gem'){
       var cy = k.y;
       var spin = Math.cos(k.rot);
@@ -5207,6 +5567,19 @@ function drawShells(){
 }
 
 function drawParts(){
+  /* CYCLE 129 (fix 71): the +1 that rises off a pickup */
+  if (G.pops && G.pops.length){
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '700 ' + Math.round(9*K) + 'px ' + MONO;
+    for (var pi2 = 0; pi2 < G.pops.length; pi2++){
+      var po = G.pops[pi2];
+      ctx.globalAlpha = Math.max(0, 1 - po.t/0.7);
+      ctx.fillStyle = po.col;
+      ctx.fillText(po.text, po.x, po.y - 14*K - po.t*26*K);
+    }
+    ctx.globalAlpha = 1;
+  }
   for (var i = 0; i < G.parts.length; i++){
     var p = G.parts[i];
     ctx.globalAlpha = Math.max(0, Math.min(1, p.life/p.max));
@@ -5285,7 +5658,7 @@ function drawHUD(){
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
   ctx.font = '600 ' + Math.round(8.5*K) + 'px ' + MONO;
-  ctx.fillStyle = 'rgba(150,175,220,0.55)';
+  ctx.fillStyle = 'rgba(158,182,226,0.74)';
   ctx.fillText('HEALTH', bx, 17*K);
 
   ctx.fillStyle = 'rgba(255,255,255,0.10)';
@@ -5293,6 +5666,17 @@ function drawHUD(){
   var hpF = Math.max(0, p.hp / p.maxHp);
   ctx.fillStyle = hpF > 0.5 ? '#5b9bff' : (hpF > 0.25 ? '#a259ff' : '#ffb347');
   ctx.fillRect(bx, 25*K, bw*hpF, 8*K);
+  /* CYCLE 112: while it is coming back, a green edge under the bar, so the
+     regen is visible on the HUD and not only as flecks around his feet */
+  if (p.regening > 0 && p.hp < p.maxHp){
+    var pr = 0.55 + 0.45*Math.abs(Math.sin((G.t || 0)*6));
+    ctx.fillStyle = 'rgba(120,235,140,' + pr.toFixed(2) + ')';
+    ctx.fillRect(bx, 25*K + 8*K - 1.6*K, bw*hpF, 1.6*K);
+  }
+  /* CYCLE 126 (fix 70): a bare bar gives no read on how much is left at a
+     glance - three ticks make the quarters visible */
+  ctx.fillStyle = 'rgba(4,7,14,0.45)';
+  for (var tk = 1; tk <= 3; tk++) ctx.fillRect(bx + bw*tk*0.25 - 0.5*K, 25*K, 1*K, 8*K);
   ctx.strokeStyle = 'rgba(150,180,255,0.3)';
   ctx.lineWidth = 1;
   ctx.strokeRect(bx + 0.5, 25*K + 0.5, bw - 1, 8*K - 1);
@@ -5302,7 +5686,7 @@ function drawHUD(){
   ctx.fillText(Math.ceil(p.hp) + '', bx + bw + 8*K, 30*K);
 
   ctx.font = '600 ' + Math.round(8.5*K) + 'px ' + MONO;
-  ctx.fillStyle = 'rgba(150,175,220,0.55)';
+  ctx.fillStyle = 'rgba(158,182,226,0.74)';
   ctx.fillText('JET', bx, 47*K);
   ctx.fillStyle = 'rgba(255,255,255,0.10)';
   ctx.fillRect(bx + 24*K, 45*K, bw - 24*K, 5*K);
@@ -5335,9 +5719,9 @@ function drawHUD(){
   ctx.textAlign = 'right';
   ctx.font = '700 ' + Math.round(21*K) + 'px ' + MONO;
   ctx.fillStyle = '#eaf1ff';
-  ctx.fillText(String(G.score), W - 56*K, 24*K);
+  ctx.fillText(num(G.score), W - 56*K, 24*K);
   ctx.font = '600 ' + Math.round(8*K) + 'px ' + MONO;
-  ctx.fillStyle = 'rgba(150,175,220,0.55)';
+  ctx.fillStyle = 'rgba(158,182,226,0.74)';
   ctx.fillText('SCORE', W - 56*K, 40*K);
 
   /* coin + diamond counters, right under the score */
@@ -5368,6 +5752,21 @@ function drawHUD(){
     spacedText(bz.type === 'tyrant' ? 'TYRANT' : 'ALPHA', W/2, by2 - 9*K, 2.4*K);
   }
 
+  /* CYCLE 114 (fix 13): the edge markers for arrivals */
+  if (G.marks && G.marks.length){
+    for (var mk = 0; mk < G.marks.length; mk++){
+      var m = G.marks[mk];
+      var a2 = Math.min(1, m.t/0.9);
+      ctx.globalAlpha = 0.35 + 0.45*a2;
+      ctx.fillStyle = '#ff8fb8';
+      ctx.beginPath();
+      if (m.dir < 0){ ctx.moveTo(m.x - 7*K, m.y); ctx.lineTo(m.x + 5*K, m.y - 7*K); ctx.lineTo(m.x + 5*K, m.y + 7*K); }
+      else { ctx.moveTo(m.x + 7*K, m.y); ctx.lineTo(m.x - 5*K, m.y - 7*K); ctx.lineTo(m.x - 5*K, m.y + 7*K); }
+      ctx.closePath(); ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+  }
+
   /* magazine, bottom centre */
   var my = H - 30*K;
   ctx.textAlign = 'center';
@@ -5389,7 +5788,7 @@ function drawHUD(){
     ctx.fillStyle = p.mag <= Math.max(2, p.magSize*0.25) ? '#ffb347' : '#eaf1ff';
     ctx.fillText(String(p.mag), W/2 - 8*K, my);
     ctx.font = '600 ' + Math.round(11*K) + 'px ' + MONO;
-    ctx.fillStyle = 'rgba(150,175,220,0.6)';
+    ctx.fillStyle = 'rgba(158,182,226,0.76)';
     ctx.textAlign = 'left';
     ctx.fillText('/ ' + p.magSize, W/2 + 6*K, my + 2*K);
   }
@@ -5434,9 +5833,12 @@ function drawHUD(){
     ctx.globalAlpha = Math.min(1, G.toast/0.45);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = '700 ' + Math.round(11*K) + 'px ' + MONO;
-    ctx.fillStyle = '#bfe0ff';
-    spacedText(G.toastText, W/2, H*0.195, 2.6*K);
+    /* CYCLE 129 (fix 93): a boss going down is not the same size of news as a
+       gun pickup, so it gets the big type */
+    var bigT = G.toastBig && G.toastText === 'ALPHA DOWN';
+    ctx.font = (bigT ? '800 ' : '700 ') + Math.round((bigT ? 20 : 11)*K) + 'px ' + MONO;
+    ctx.fillStyle = bigT ? '#ff8fd8' : '#bfe0ff';
+    spacedText(G.toastText, W/2, H*0.195, (bigT ? 5 : 2.6)*K);
     ctx.globalAlpha = 1;
   }
 }
@@ -5446,8 +5848,8 @@ function drawCurrency(x, y, align){
   var prev = ctx.textAlign;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  var label = String(G.coins), label2 = String(G.gems);
-  var f = '700 ' + Math.round(9*K) + 'px ' + MONO;
+  var label = num(G.coins), label2 = num(G.gems);
+  var f = '700 ' + Math.round(10*K) + 'px ' + MONO;   /* CYCLE 129 (fix 69) */
   ctx.font = f;
   var w1 = ctx.measureText(label).width, w2 = ctx.measureText(label2).width;
   var total = 13*K + w1 + 12*K + 13*K + w2;
@@ -5511,8 +5913,19 @@ function drawBanner(){
     ctx.shadowColor = 'rgba(0,0,0,0.9)';
     ctx.shadowBlur = 8*K;
     ctx.shadowOffsetY = 1*K;
+    ctx.font = '600 ' + Math.round(12*K) + 'px ' + MONO;   /* CYCLE 126 (fix 88) */
+    ctx.fillStyle = '#eaf1ff';
     spacedText(levelDef(G.wave).name, W/2, H*0.30 + 28*K, 2.2*K);
     ctx.restore();
+    /* CYCLE 124 (fix 25 + 18): what is coming, and the number to beat */
+    ctx.font = '700 ' + Math.round(9*K) + 'px ' + MONO;
+    ctx.fillStyle = 'rgba(255,150,190,0.88)';
+    spacedText(G.waveLeft + ' HOSTILES', W/2, H*0.30 + 44*K, 2.6*K);
+    var pb = (SAVE.levelBest && SAVE.levelBest['w' + G.wave]) || 0;
+    if (pb > 0){
+      ctx.fillStyle = 'rgba(150,208,111,0.85)';
+      spacedText('BEST HERE  ' + num(pb), W/2, H*0.30 + 58*K, 2.2*K);
+    }
     ctx.globalAlpha = 1;
   } else if (G.waveBreakT > 0 && G.zombies.length === 0){
     ctx.globalAlpha = Math.min(1, G.waveBreakT/0.6);
@@ -5531,11 +5944,14 @@ function drawBanner(){
     /* what this level paid, in the two things it pays in */
     ctx.font = '700 ' + Math.round(12*K) + 'px ' + MONO;
     ctx.fillStyle = '#ffd979';
-    var earn1 = '+' + rew.coins + ' COINS';
+    /* CYCLE 126 (fix 73): the payout appeared as three finished numbers - it
+       now counts up over the first four tenths of a second */
+    var cu = Math.max(0, Math.min(1, (4.5 - G.waveBreakT)/0.4));
+    var earn1 = '+' + Math.round(rew.coins*cu) + ' COINS';
     ctx.fillStyle = '#8fe6ff';
-    var earn2 = '+' + rew.gems + (rew.gems === 1 ? ' DIAMOND' : ' DIAMONDS');
+    var earn2 = '+' + Math.round(rew.gems*cu) + (rew.gems === 1 ? ' DIAMOND' : ' DIAMONDS');
     ctx.font = '700 ' + Math.round(11*K) + 'px ' + MONO;
-    var earn3 = '+' + (30*rew.wave) + ' SCORE';
+    var earn3 = '+' + Math.round(30*rew.wave*cu) + ' SCORE';
     var w1 = ctx.measureText(earn1).width, w2 = ctx.measureText(earn2).width, w3 = ctx.measureText(earn3).width;
     var gapm = 14*K, tot = w1 + w2 + w3 + gapm*2, ex = W/2 - tot/2;
     ctx.textAlign = 'left';
@@ -5566,6 +5982,13 @@ function drawBanner(){
       ctx.font = '800 ' + Math.round(13*K) + 'px ' + MONO;
       ctx.fillStyle = '#eaf1ff';
       spacedText(WEAPONS[nu.w].name, W/2, ry + 108*K, 3*K);
+      /* CYCLE 114 (fix 4): what he is actually buying, beside the name */
+      var WU = WEAPONS[nu.w];
+      ctx.textAlign = 'right';
+      ctx.font = '600 ' + Math.round(8*K) + 'px ' + MONO;
+      ctx.fillStyle = 'rgba(160,185,230,0.75)';
+      ctx.fillText(WU.dmg + ' DMG  ·  ' + Math.round(60/WU.interval) + '/S' + (WU.range ? '  ·  ' + WU.range + 'PX' : ''), rx + rw - 22*K, ry + 108*K);
+      ctx.textAlign = 'center';
       var bw4 = rw - 60*K, bx4 = W/2 - bw4/2, by4 = ry + 126*K;
       var f4 = Math.max(0, Math.min(1, have/cost));
       ctx.fillStyle = 'rgba(255,255,255,0.10)';
@@ -5581,8 +6004,25 @@ function drawBanner(){
       ctx.fillStyle = 'rgba(190,240,160,0.9)';
       spacedText('EVERY GUN UNLOCKED', W/2, ry + 110*K, 2.6*K);
     }
+    /* CYCLE 113: what he carries into the next level, and the rule that gives
+       it back. Damage already carried from level to level - this is the moment
+       it is worth showing, right before the next one starts. */
+    var hpf = Math.max(0, Math.min(1, G.player.hp / G.player.maxHp));
     ctx.font = '600 ' + Math.round(9*K) + 'px ' + MONO;
-    ctx.fillStyle = 'rgba(150,175,220,0.55)';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = 'rgba(160,185,230,0.72)';
+    ctx.fillText(hpf < 1 ? 'HEALTH  \u00b7  +4/SEC WHILE CLEAR' : 'HEALTH', rx + 20*K, ry + 162*K);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = hpf > 0.5 ? 'rgba(140,190,255,0.95)' : (hpf > 0.25 ? 'rgba(180,150,255,0.95)' : 'rgba(255,180,110,0.95)');
+    ctx.fillText(Math.ceil(G.player.hp) + ' / ' + Math.round(G.player.maxHp), rx + rw - 20*K, ry + 162*K);
+    var hbx = rx + 20*K, hby = ry + 170*K, hbw = rw - 40*K;
+    ctx.fillStyle = 'rgba(255,255,255,0.10)';
+    rr(hbx, hby, hbw, 5*K, 2.5*K); ctx.fill();
+    ctx.fillStyle = hpf > 0.5 ? '#5b9bff' : (hpf > 0.25 ? '#a259ff' : '#ffb347');
+    rr(hbx, hby, Math.max(3*K, hbw*hpf), 5*K, 2.5*K); ctx.fill();
+    ctx.textAlign = 'center';
+    ctx.font = '600 ' + Math.round(9*K) + 'px ' + MONO;
+    ctx.fillStyle = 'rgba(158,182,226,0.74)';
     spacedText('TAP TO CONTINUE', W/2, ry + rh - 14*K, 2.4*K);
     ctx.globalAlpha = 1;
   }
@@ -5645,11 +6085,27 @@ function uiButtons(){
       list.push({ id:'settings', label:'SETTINGS', x:W/2-98*K, y:by+162*K, w:196*K, h:40*K });
     }
   } else if (G.state === 'profile'){
+    /* CYCLE 127 (fix 19): every level he has reached is playable straight from
+       the profile, so practising level 12 does not mean replaying eleven */
+    var progN = SAVE.progress || 1;
+    var cols = 5, tw = Math.min(40*K, (W*0.78)/cols - 8*K);
+    var gapT = (W*0.78 - tw*cols)/(cols - 1);
+    var gx0 = W/2 - (tw*cols + gapT*(cols - 1))/2, gy0 = H*0.575;
+    for (var li = 1; li <= LEVEL_MAX; li++){
+      var lr = Math.floor((li - 1)/cols), lc = (li - 1)%cols;
+      list.push({ id:'lv' + li, label:'' + li, x:gx0 + lc*(tw + gapT), y:gy0 + lr*(tw + 7*K),
+                  w:tw, h:tw, dim: li > progN });
+    }
     list.push({ id:'back', label:'BACK', x:W/2-112*K, y:H*0.80, w:224*K, h:44*K });
   } else if (G.state === 'settings'){
     list.push({ id:'sound', label:'SOUND   ' + (G.settings.sound ? 'ON' : 'OFF'), x:W/2-112*K, y:H*0.36, w:224*K, h:46*K });
     list.push({ id:'shake', label:'SCREEN SHAKE   ' + (G.settings.shake ? 'ON' : 'OFF'), x:W/2-112*K, y:H*0.36+58*K, w:224*K, h:46*K });
-    list.push({ id:'back', label:'BACK', x:W/2-112*K, y:H*0.36+62*K+104*K, w:224*K, h:42*K });
+    /* CYCLE 128 (fixes 29 + 49) */
+    list.push({ id:'lefty', label:'THUMB SIDE   ' + (G.settings.lefty ? 'LEFT' : 'RIGHT'), x:W/2-112*K, y:H*0.36+116*K, w:224*K, h:46*K });
+    list.push({ id:'assist', label:'TAKE LESS DAMAGE   ' + (G.settings.assist ? 'ON' : 'OFF'), x:W/2-112*K, y:H*0.36+174*K, w:224*K, h:46*K });
+    list.push({ id:'calm', label:'FEWER EFFECTS   ' + (G.settings.calm ? 'ON' : 'OFF'), x:W/2-112*K, y:H*0.36+232*K, w:224*K, h:46*K });
+    list.push({ id:'dmgnum', label:'DAMAGE NUMBERS   ' + (G.settings.dmgNum ? 'ON' : 'OFF'), x:W/2-112*K, y:H*0.36+290*K, w:224*K, h:46*K });
+    list.push({ id:'back', label:'BACK', x:W/2-112*K, y:H*0.36+348*K, w:224*K, h:42*K });
   } else if (G.state === 'endlessover'){
     list.push({ id:'endless', label:'RUN IT AGAIN', x:W/2-108*K, y:H*0.645, w:216*K, h:48*K, primary:true });
     list.push({ id:'quit', label:'MENU', x:W/2-108*K, y:H*0.645+58*K, w:216*K, h:40*K });
@@ -5661,9 +6117,20 @@ function uiButtons(){
     list.push({ id:'restart', label:'RESTART LEVEL', x:W/2-108*K, y:H*0.42+60*K, w:216*K, h:42*K });
     /* mute without leaving the run: he plays in places where sound is not welcome */
     list.push({ id:'sound', label:'SOUND   ' + (G.settings.sound ? 'ON' : 'OFF'), x:W/2-108*K, y:H*0.42+110*K, w:216*K, h:42*K });
-    list.push({ id:'quit', label:'QUIT TO MENU', x:W/2-108*K, y:H*0.42+160*K, w:216*K, h:42*K });
+    /* CYCLE 128 (fix 22): coins had no use once both coin guns were bought.
+       A heal mid-run is the sink, priced so it cannot be spammed. */
+    var canHeal = G.coins >= 30 && G.player && G.player.hp < G.player.maxHp;
+    if (canHeal){
+      list.push({ id:'heal', label:'HEAL 25  ·  30 COINS', x:W/2-108*K, y:H*0.42+160*K, w:216*K, h:42*K });
+    }
+    list.push({ id:'quit', label:'QUIT TO MENU', x:W/2-108*K, y:H*0.42+(canHeal ? 210 : 160)*K, w:216*K, h:42*K });
   } else if (G.state === 'play'){
     list.push({ id:'pause', label:'', x:W-46*K, y:10*K, w:36*K, h:32*K });
+    /* CYCLE 114 (fix 10): tap the gun name to cycle the guns he owns. Only
+       shown when there is more than one, so it never adds a dead control. */
+    if (ownedGuns().length > 1){
+      list.push({ id:'gun', label:'', x:W/2-62*K, y:H-46*K, w:124*K, h:34*K });
+    }
     /* cycle 98: buying the next gun happens on the level-end card itself */
     if (G.waveBreakT > 0 && G.zombies.length === 0){
       var nuBtn = nextUnlock();
@@ -5730,12 +6197,50 @@ function doButton(id){
     return;
   }
   if (id === 'unlock'){ buyUnlock(); return; }
+  if (id === 'heal'){
+    var pl2 = G.player;
+    if (pl2 && G.coins >= 30 && pl2.hp < pl2.maxHp){
+      G.coins -= 30;
+      pl2.hp = Math.min(pl2.maxHp, pl2.hp + 25);
+      toast('+25 HEALTH');
+    }
+    return;
+  }
   if (id === 'settings'){ G.state = 'settings'; return; }
   if (id === 'profile'){ G.state = 'profile'; return; }
   if (id === 'back'){ G.state = 'title'; return; }
+  /* CYCLE 127 (fix 19): a tile in the profile's level grid */
+  if (id.length > 2 && id.indexOf('lv') === 0){
+    var lvn = parseInt(id.slice(2), 10);
+    if (lvn >= 1 && lvn <= LEVEL_MAX && lvn <= (SAVE.progress || 1)){
+      G.mode = 'campaign';
+      startGame(lvn);
+    }
+    return;
+  }
   if (id === 'shake'){
     G.settings.shake = !G.settings.shake;
     saveSetting('shake', G.settings.shake);
+    return;
+  }
+  if (id === 'lefty'){
+    G.settings.lefty = !G.settings.lefty;
+    saveSetting('lefty', G.settings.lefty);
+    return;
+  }
+  if (id === 'assist'){
+    G.settings.assist = !G.settings.assist;
+    saveSetting('assist', G.settings.assist);
+    return;
+  }
+  if (id === 'calm'){
+    G.settings.calm = !G.settings.calm;
+    saveSetting('calm', G.settings.calm);
+    return;
+  }
+  if (id === 'dmgnum'){
+    G.settings.dmgNum = !G.settings.dmgNum;
+    saveSetting('dmgNum', G.settings.dmgNum);
     return;
   }
   if (id === 'sound'){
@@ -5745,6 +6250,7 @@ function doButton(id){
     if (G.settings.sound) sfxUi();
     return;
   }
+  if (id === 'gun'){ if (G.player && G.state === 'play') cycleGun(G.player); return; }
   if (id === 'pause'){
     G.state = 'pause';
     G.in.left.on = false; G.in.right.on = false; G.in.mouse.down = false;
@@ -5786,10 +6292,11 @@ function drawButtons(){
       ctx.fillRect(pcx + 1.6*K, pcy - 6*K, 3.4*K, 12*K);
       continue;
     }
-    var pressed = (G.pressId === b.id && G.press > 0);
+    var pressed = (G.pressId === b.id && G.press > 0) && !b.dim;
     ctx.save();
     ctx.translate(0, pressed ? G.press*2.2*K : 0);
-    if (pressed) ctx.globalAlpha = 0.72 + 0.28*(1 - G.press);
+    if (b.dim) ctx.globalAlpha = 0.30;
+    else if (pressed) ctx.globalAlpha = 0.72 + 0.28*(1 - G.press);
     ctx.fillStyle = b.primary ? 'rgba(92,120,255,0.20)' : 'rgba(16,22,40,0.72)';
     rr(b.x, b.y, b.w, b.h, 10*K); ctx.fill();
     ctx.strokeStyle = b.primary ? 'rgba(150,185,255,0.85)' : 'rgba(120,150,220,0.40)';
@@ -5862,7 +6369,7 @@ function drawMenuScene(){
   ctx.fillStyle = 'rgba(215,228,250,0.92)';
   spacedText('LEFT THUMB: PUSH FURTHER TO RUN', cx, H*0.305, 1.4*K);
   ctx.font = '500 ' + Math.round(10*K) + 'px ' + MONO;
-  ctx.fillStyle = 'rgba(150,175,220,0.6)';
+  ctx.fillStyle = 'rgba(158,182,226,0.76)';
   spacedText('PUSH UP TO FLY  ·  HOLD TO CLIMB', cx, H*0.305 + 19*K, 1.4*K);
   spacedText('RIGHT THUMB AIMS AND FIRES', cx, H*0.305 + 36*K, 1.4*K);
   spacedText('WASD + MOUSE ON A LAPTOP', cx, H*0.305 + 53*K, 1.4*K);
@@ -5947,6 +6454,9 @@ function drawSheet(){
 
 function drawTitle(){
   drawMenuScene();
+  /* CYCLE 131 (fix 79): the menus sat on a flat scrim while the game has a
+     vignette, which made the two look like different products */
+  drawVignette();
   /* cycle 104: four buttons now, and the lower ones sit over the lit part of
      the scene - a soft scrim behind the column keeps every label readable */
   var bs = uiButtons();
@@ -5970,10 +6480,20 @@ function drawTitle(){
     var by = (above - hintBottom >= 14*K) ? above : (y1 + pad + 14*K);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
+    /* CYCLE 130 (fix 84): on a short screen this line lands on the scene art */
     ctx.font = '600 ' + Math.round(10*K) + 'px ' + MONO;
-    ctx.fillStyle = 'rgba(150,175,220,0.72)';
-    spacedText('BEST ' + G.best, W/2, by, 2.4*K);
+    var bw4 = ctx.measureText('BEST ' + num(G.best)).width + 26*K;
+    ctx.fillStyle = 'rgba(5,8,16,0.62)';
+    rr(W/2 - bw4/2, by - 11*K, bw4, 22*K, 8*K); ctx.fill();
+    ctx.fillStyle = 'rgba(178,198,236,0.88)';
+    spacedText('BEST ' + num(G.best), W/2, by, 2.4*K);
   }
+  /* CYCLE 126 (fix 67): nothing on the title said which build he is playing */
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '500 ' + Math.round(7.5*K) + 'px ' + MONO;
+  ctx.fillStyle = 'rgba(140,165,205,0.42)';
+  spacedText('BUILD ' + GAME_VER, W/2, H - 12*K, 1.8*K);
 }
 
 function drawSettings(){
@@ -5999,10 +6519,8 @@ function drawSettings(){
   ctx.fillStyle = 'rgba(130,165,255,0.32)';
   ctx.fillRect(W/2 - 40*K, H*0.28 + 22*K, 80*K, 1);
 
-  ctx.font = '500 ' + Math.round(8.5*K) + 'px ' + MONO;
-  ctx.fillStyle = 'rgba(140,165,205,0.55)';
-  spacedText('SHAKES THE VIEW ON SHOTS AND HITS', W/2, H*0.36 + 122*K, 1.1*K);
-
+  /* CYCLE 128: the caption under SCREEN SHAKE collided with the two new rows,
+     and every button now says what it does, so it is gone */
   drawButtons();
 }
 
@@ -6018,7 +6536,7 @@ function drawPause(){
      decides to quit or push on, and the HUD that shows it is under this
      overlay - so it goes on the same line (PORT cycles 41+58) */
   ctx.font = '600 ' + Math.round(8.5*K) + 'px ' + MONO;
-  ctx.fillStyle = 'rgba(150,175,220,0.6)';
+  ctx.fillStyle = 'rgba(158,182,226,0.76)';
   spacedText('LEVEL ' + G.wave + '/' + LEVEL_MAX + '  ·  ' + G.waveLeft + ' LEFT  ·  SCORE ' + G.score,
              W/2, H*0.29 + 30*K, 1.2*K);
   /* what the run has collected, and that leaving does not throw it away: the
@@ -6080,7 +6598,7 @@ function drawOver(){
 
   ctx.font = '800 ' + Math.round(Math.min(62*K, W*0.19)) + 'px ' + MONO;
   ctx.fillStyle = '#eaf1ff';
-  ctx.fillText(String(G.score), cx, H*0.40);
+  ctx.fillText(num(G.score), cx, H*0.40);
 
   ctx.font = '600 ' + Math.round(10*K) + 'px ' + MONO;
   ctx.fillStyle = 'rgba(150,175,220,0.65)';
@@ -6091,7 +6609,30 @@ function drawOver(){
   /* PORT cycle 93: how close he was. Dying with one left and dying on the
      first enemy looked identical on this card, and the HUD that says how many
      are left is under it. */
-  spacedText(G.kills + ' KILLS' + (G.waveLeft > 0 ? '  ·  ' + G.waveLeft + ' LEFT' : ''), cx, H*0.503 + 16*K, 1.8*K);
+  var cy0 = H*0.503;   /* CYCLE 124: one column, fixed 14K steps, so a card with
+                          two more lines on it cannot collide with itself */
+  spacedText(G.kills + ' KILLS' + (G.waveLeft > 0 ? '  ·  ' + G.waveLeft + ' LEFT' : ''), cx, cy0 + 16*K, 1.8*K);
+  /* CYCLE 114 (fix 2): what killed him, from the damage log */
+  if (G.killer){
+    var kname = String(G.killer).replace('contact:', '').replace('touchA:', '').replace('touchB:', '').toUpperCase();
+    ctx.font = '600 ' + Math.round(9*K) + 'px ' + MONO;
+    ctx.fillStyle = 'rgba(255,150,190,0.75)';
+    spacedText('KILLED BY  ' + kname, cx, cy0 + 30*K, 1.9*K);
+  }
+  /* CYCLE 124 (fix 21): the card said how it ended but not how long it lasted
+     or which gun he was carrying when it did */
+  if (G.runT > 0){
+    var mm = Math.floor(G.runT/60), ss = Math.floor(G.runT%60);
+    var top = '', topN = 0, gk;
+    for (gk in (G.gunKills || {})){
+      if (G.gunKills[gk] > topN){ topN = G.gunKills[gk]; top = gk; }
+    }
+    var line = (mm > 0 ? mm + ':' + (ss < 10 ? '0' : '') + ss : ss + 's') + ' IN THE DARK';
+    if (top) line += '  ·  MOST ' + top.toUpperCase();
+    ctx.font = '600 ' + Math.round(8.5*K) + 'px ' + MONO;
+    ctx.fillStyle = 'rgba(150,175,220,0.7)';
+    spacedText(line, cx, cy0 + 44*K, 1.7*K);
+  }
   /* PORT cycles 23+64: a run that beat the saved best used to end on a card
      that printed the same number twice and never said it was a record */
   if (G.bestShown && G.score > 0){
@@ -6101,11 +6642,11 @@ function drawOver(){
     nbg.addColorStop(1, '#8fe6ff');
     ctx.font = '800 ' + Math.round(10*K) + 'px ' + MONO;
     ctx.fillStyle = nbg;
-    spacedText('NEW BEST', cx, H*0.546, 2.8*K);
+    spacedText('NEW BEST', cx, cy0 + 60*K, 2.8*K);
   } else {
-    spacedText('BEST ' + G.best, cx, H*0.546, 2.0*K);
+    spacedText('BEST ' + num(G.best), cx, cy0 + 60*K, 2.0*K);
   }
-  drawCurrency(cx, H*0.585, 'center');
+  drawCurrency(cx, cy0 + 76*K, 'center');
 
   ctx.globalAlpha = 1;
   if (fade > 0.85) drawButtons();
@@ -6132,6 +6673,14 @@ function drawProfile(){
   ctx.font = '800 ' + Math.round(20*K) + 'px ' + MONO;
   ctx.fillStyle = '#eaf1ff';
   spacedText('PROFILE', W/2, H*0.16, 4.5*K);
+  /* CYCLE 126 (fix 68): the game had no line anywhere saying who made it */
+  ctx.font = '500 ' + Math.round(7.5*K) + 'px ' + MONO;
+  ctx.fillStyle = 'rgba(140,165,205,0.45)';
+  spacedText('MADE BY DIVINE STUDIO  ·  2026', W/2, H - 14*K, 1.8*K);
+  /* CYCLE 130 (fix 97): there was no way to tell him something broke */
+  ctx.font = '500 ' + Math.round(7*K) + 'px ' + MONO;
+  ctx.fillStyle = 'rgba(140,165,205,0.38)';
+  spacedText('BUGS  ·  GITHUB.COM/TEJAVISION/NIGHTSHIFT/ISSUES', W/2, H - 26*K, 1.2*K);
   ctx.fillStyle = 'rgba(130,165,255,0.32)';
   ctx.fillRect(W/2 - 40*K, H*0.16 + 22*K, 80*K, 1);
 
@@ -6146,19 +6695,20 @@ function drawProfile(){
   ctx.fillStyle = 'rgba(150,175,220,0.62)';
   spacedText('LEVEL REACHED  ·  OF ' + LEVEL_MAX, W/2, H*0.29 + 32*K, 1.8*K);
 
+  var acc = (SAVE.shots || 0) > 0 ? Math.round(100*(SAVE.hits || 0)/(SAVE.shots || 1)) + '%' : '-';
+  var mins = Math.floor((SAVE.secs || 0)/60);
   var rows = [
-    ['BEST RUN', String(SAVE.best)],
-    ['COINS', String(SAVE.coins)],
-    ['DIAMONDS', String(SAVE.gems)],
-    ['TOTAL KILLS', String(SAVE.kills)],
-    ['RUNS', String(SAVE.runs)]
+    ['BEST RUN', num(SAVE.best)],
+    ['COINS  ·  DIAMONDS', num(SAVE.coins) + '  ·  ' + num(SAVE.gems)],
+    ['TOTAL KILLS  ·  RUNS', num(SAVE.kills) + '  ·  ' + SAVE.runs],
+    ['ACCURACY  ·  TIME', acc + '  ·  ' + (mins >= 60 ? Math.floor(mins/60) + 'H ' + (mins%60) + 'M' : mins + 'M')]
   ];
-  var y0 = H*0.44, step = 34*K;
+  var y0 = H*0.415, step = 27*K;
   for (var i = 0; i < rows.length; i++){
     var y = y0 + i*step;
     ctx.textAlign = 'left';
     ctx.font = '600 ' + Math.round(9*K) + 'px ' + MONO;
-    ctx.fillStyle = 'rgba(150,175,220,0.6)';
+    ctx.fillStyle = 'rgba(158,182,226,0.76)';
     ctx.fillText(rows[i][0], W*0.19, y);
     ctx.textAlign = 'right';
     ctx.font = '700 ' + Math.round(12*K) + 'px ' + MONO;
@@ -6169,6 +6719,12 @@ function drawProfile(){
     ctx.beginPath(); ctx.moveTo(W*0.18, y + step*0.55); ctx.lineTo(W*0.82, y + step*0.55); ctx.stroke();
   }
 
+  /* CYCLE 127 (fix 19): the level grid sits under the stats */
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '600 ' + Math.round(8.5*K) + 'px ' + MONO;
+  ctx.fillStyle = 'rgba(158,182,226,0.74)';
+  spacedText('PLAY ANY LEVEL YOU HAVE REACHED', W/2, H*0.545, 1.6*K);
   drawButtons();
 }
 
@@ -6183,15 +6739,22 @@ function drawEndlessOver(){
   spacedText(G.endlessByDeath ? 'ENDLESS OVER' : 'TIME UP', cx, H*0.315, 4.2*K);
   ctx.font = '800 ' + Math.round(Math.min(62*K, W*0.19)) + 'px ' + MONO;
   ctx.fillStyle = '#eaf1ff';
-  ctx.fillText(String(G.score), cx, H*0.40);
+  ctx.fillText(num(G.score), cx, H*0.40);
   ctx.font = '600 ' + Math.round(10*K) + 'px ' + MONO;
   ctx.fillStyle = 'rgba(150,175,220,0.65)';
   spacedText('SCORE', cx, H*0.455, 2.6*K);
   spacedText(G.kills + ' KILLS', cx, H*0.503, 1.9*K);
+  /* CYCLE 130 (fix 83): the card said BEST and left the difference to be done
+     in his head, on the one screen where the difference is the whole story */
   var best = SAVE.endlessBest || 0;
-  ctx.fillStyle = (G.score >= best && G.score > 0) ? '#9ad06f' : 'rgba(200,215,245,0.9)';
-  spacedText((G.score >= best && G.score > 0 ? 'NEW BEST  ' : 'BEST  ') + best, cx, H*0.503 + 16*K, 1.8*K);
-  ctx.fillStyle = 'rgba(150,175,220,0.6)';
+  var isNew = G.score >= best && G.score > 0;
+  ctx.fillStyle = isNew ? '#9ad06f' : 'rgba(200,215,245,0.9)';
+  spacedText((isNew ? 'NEW BEST  ' : 'BEST  ') + num(best), cx, H*0.503 + 16*K, 1.8*K);
+  if (best > 0 && !isNew){
+    ctx.fillStyle = 'rgba(255,150,190,0.85)';
+    spacedText((G.score - best) + ' SHORT', cx, H*0.503 + 30*K, 1.8*K);
+  }
+  ctx.fillStyle = 'rgba(158,182,226,0.76)';
   ctx.font = '600 ' + Math.round(9*K) + 'px ' + MONO;
   spacedText('NINETY SECONDS, ONE THUMB', cx, H*0.56, 2.2*K);
   drawButtons();
@@ -6219,7 +6782,7 @@ function drawWin(){
 
   ctx.font = '800 ' + Math.round(Math.min(58*K, W*0.18)) + 'px ' + MONO;
   ctx.fillStyle = '#eaf1ff';
-  ctx.fillText(String(G.score), cx, H*0.40);
+  ctx.fillText(num(G.score), cx, H*0.40);
   ctx.font = '600 ' + Math.round(9.5*K) + 'px ' + MONO;
   ctx.fillStyle = 'rgba(150,175,220,0.62)';
   spacedText('SCORE', cx, H*0.455, 2.6*K);
@@ -6350,6 +6913,14 @@ G.in = {
   keys:{ left:false, right:false, up:false, down:false }
 };
 
+/* CYCLE 128 (fix 29): which half of the screen moves him and which half aims
+   is a setting, for a left-handed player */
+function stickForX(x){
+  var leftHalf = x < W*0.5;
+  if (G.settings.lefty) leftHalf = !leftHalf;
+  return leftHalf ? G.in.left : G.in.right;
+}
+
 function localPoint(e){
   var r = canvas.getBoundingClientRect();
   return { x: e.clientX - r.left, y: e.clientY - r.top };
@@ -6375,7 +6946,7 @@ canvas.addEventListener('pointerdown', function(e){
     G.in.mouse.down = true; G.in.mouse.used = true;
     return;
   }
-  var stick = p.x < W*0.5 ? G.in.left : G.in.right;
+  var stick = stickForX(p.x);
   if (!stick.on){
     stick.on = true; stick.id = e.pointerId;
     stick.ox = p.x; stick.oy = p.y; stick.x = p.x; stick.y = p.y;
@@ -6766,7 +7337,10 @@ if (Q.get('debug')){
     nextUnlock:nextUnlock, unlocked:unlocked, UNLOCKS:UNLOCKS,
     shoot:shoot, buyUnlock:buyUnlock, canAfford:canAfford, walletCoins:walletCoins, walletGems:walletGems,
     initDynPlatforms:initDynPlatforms, updateDyn:updateDyn, playerOnDeck:playerOnDeck, dynGo:dynGo, DYN_WARN:DYN_WARN,
-    dynHint:dynHint, SAVE:SAVE };
+    dynHint:dynHint, SAVE:SAVE,
+    REGEN:REGEN, enemyNear:enemyNear, updateRegen:updateRegen, cycleGun:cycleGun, ownedGuns:ownedGuns,
+    aimAssist:aimAssist, noteLevelBest:noteLevelBest, startEndless:startEndless, deathSplit:deathSplit,
+    die:die, hurtPlayer:hurtPlayer, killerHint:killerHint, stickForX:stickForX, chargeClear:chargeClear };
 }
 if (SHEET){
   drawSheet();
