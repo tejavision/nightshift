@@ -3836,7 +3836,7 @@ function updateBullets(dt){
         goo(b.x, b.y, 3);
         /* CYCLE 129 (fix 75): a hit was a handful of sparks; a ring makes the
            impact read at a glance, and only for real damage */
-        G.rings.push({ x:b.x, y:b.y, r:2*K, max:16*K, t:0, dur:0.16, col:'rgba(255,240,200,0.65)' });
+        G.rings.push({ x:b.x, y:b.y, r:2*K, max:16*K, t:0, dur:0.16, col: HITCOL[b.w] || 'rgba(255,240,200,0.65)' });
         hitSomething = true;
         if (!b.counted){ b.counted = 1; G.hits = (G.hits || 0) + 1; }
         /* CYCLE 131 (fix 47): the weapon stats were invisible in play - a
@@ -5555,6 +5555,16 @@ function drawZombies(){
   }
 }
 
+/* CYCLE 136 (fix 96): every weapon hit with the same cream ring, so the gun in
+   his hands was not visible in the impact */
+var HITCOL = {
+  rifle:   'rgba(255,240,200,0.65)',
+  smg:     'rgba(180,230,255,0.65)',
+  shotgun: 'rgba(255,190,120,0.72)',
+  magnum:  'rgba(255,150,190,0.72)',
+  flamer:  'rgba(255,140,90,0.72)'
+};
+
 function drawBullets(){
   ctx.lineCap = 'round';
   for (var i = 0; i < G.bullets.length; i++){
@@ -6220,13 +6230,22 @@ function overCardReady(){ return G.deadT >= CARD_READY; }
 
 function hitButton(x, y){
   if (G.state === 'over' && !overCardReady()) return null;
-  var l = uiButtons();
-  for (var i = 0; i < l.length; i++){
-    var b = l[i];
-    /* the pause chip is drawn small on purpose, but a finger is not: on a small
-       phone the drawn chip is about 26x23 px, so it gets a padded hit area */
-    var pad = b.id === 'pause' ? Math.min(14*K, 16) : 0;
-    if (x >= b.x - pad && x <= b.x + b.w + pad && y >= b.y - pad && y <= b.y + b.h + pad) return b.id;
+  var l = uiButtons(), i, b;
+  /* pass one: the button actually drawn under the finger wins, so a grown hit
+     area can never steal a tap that is visibly inside its neighbour */
+  for (i = 0; i < l.length; i++){
+    b = l[i];
+    if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) return b.id;
+  }
+  /* pass two: CYCLE 136 (fix 86). A finger is about 44px and at the 0.72 scale
+     floor a 40K button draws 29px tall, so the remaining gaps between buttons
+     are filled by growing each hit area to 44px around its centre. The drawing
+     is untouched; only the touch is. */
+  for (i = 0; i < l.length; i++){
+    b = l[i];
+    var hw = Math.max(b.w, 44), hh = Math.max(b.h, 44);
+    var cx2 = b.x + b.w/2, cy2 = b.y + b.h/2;
+    if (x >= cx2 - hw/2 && x <= cx2 + hw/2 && y >= cy2 - hh/2 && y <= cy2 + hh/2) return b.id;
   }
   return null;
 }
@@ -7438,7 +7457,7 @@ if (Q.get('debug')){
     aimAssist:aimAssist, noteLevelBest:noteLevelBest, startEndless:startEndless, deathSplit:deathSplit,
     die:die, hurtPlayer:hurtPlayer, killerHint:killerHint, stickForX:stickForX, chargeClear:chargeClear,
     safeTop:function(){ return SAFE_TOP; }, setSafeTop:function(v){ SAFE_TOP = v; }, jumpBtnRect:jumpBtnRect,
-    tryJumpButton:tryJumpButton };
+    tryJumpButton:tryJumpButton, hitButton:hitButton };
 }
 if (SHEET){
   drawSheet();
