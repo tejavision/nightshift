@@ -23,6 +23,22 @@
 'use strict';
 
 var canvas = document.getElementById('c');
+
+/* CYCLE 133 (fix 91): viewport-fit=cover lets the page run under the notch and
+   the status bar, and nothing accounted for it - the health bar and the pause
+   chip drew at the very top of the glass. A hidden probe reads the inset the
+   browser reports, and the HUD is shifted down by it. */
+var SAFE_TOP = 0;
+var _saProbe = null;
+function measureSafeTop(){
+  if (!_saProbe){
+    _saProbe = document.createElement('div');
+    _saProbe.style.cssText = 'position:fixed;top:0;left:0;width:env(safe-area-inset-top);height:env(safe-area-inset-top);visibility:hidden;pointer-events:none';
+    document.body.appendChild(_saProbe);
+  }
+  var r = _saProbe.getBoundingClientRect();
+  SAFE_TOP = Math.max(0, Math.round(r.height || 0));
+}
 var ctx = canvas.getContext('2d', {alpha:false});
 
 var MONO = 'ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace';
@@ -1850,6 +1866,7 @@ function resize(){
   canvas.height = Math.round(H * DPR);
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   K = Math.max(0.72, Math.min(1.9, Math.min(W / 420, H / 820)));
+  measureSafeTop();
   CS = K * 1.55;
   layoutWorld();
   SKYC.ok = false;
@@ -5649,6 +5666,8 @@ function drawLowHealth(){
 function drawHUD(){
   if (G.state !== 'play' || !G.player) return;
   var p = G.player;
+  ctx.save();
+  if (SAFE_TOP > 0) ctx.translate(0, SAFE_TOP);   /* CYCLE 133 (fix 91) */
 
   ctx.fillStyle = 'rgba(6,9,18,0.55)';
   ctx.fillRect(0, 0, W, 74*K);
@@ -5841,6 +5860,7 @@ function drawHUD(){
     spacedText(G.toastText, W/2, H*0.195, (bigT ? 5 : 2.6)*K);
     ctx.globalAlpha = 1;
   }
+  ctx.restore();
 }
 
 /* the two currencies, drawn the same way everywhere */
@@ -6125,7 +6145,7 @@ function uiButtons(){
     }
     list.push({ id:'quit', label:'QUIT TO MENU', x:W/2-108*K, y:H*0.42+(canHeal ? 210 : 160)*K, w:216*K, h:42*K });
   } else if (G.state === 'play'){
-    list.push({ id:'pause', label:'', x:W-46*K, y:10*K, w:36*K, h:32*K });
+    list.push({ id:'pause', label:'', x:W-46*K, y:10*K + SAFE_TOP, w:36*K, h:32*K });
     /* CYCLE 114 (fix 10): tap the gun name to cycle the guns he owns. Only
        shown when there is more than one, so it never adds a dead control. */
     if (ownedGuns().length > 1){
@@ -7340,7 +7360,8 @@ if (Q.get('debug')){
     dynHint:dynHint, SAVE:SAVE,
     REGEN:REGEN, enemyNear:enemyNear, updateRegen:updateRegen, cycleGun:cycleGun, ownedGuns:ownedGuns,
     aimAssist:aimAssist, noteLevelBest:noteLevelBest, startEndless:startEndless, deathSplit:deathSplit,
-    die:die, hurtPlayer:hurtPlayer, killerHint:killerHint, stickForX:stickForX, chargeClear:chargeClear };
+    die:die, hurtPlayer:hurtPlayer, killerHint:killerHint, stickForX:stickForX, chargeClear:chargeClear,
+    safeTop:function(){ return SAFE_TOP; }, setSafeTop:function(v){ SAFE_TOP = v; } };
 }
 if (SHEET){
   drawSheet();
