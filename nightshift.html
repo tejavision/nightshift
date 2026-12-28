@@ -2819,7 +2819,9 @@ function updatePlayer(dt){
   /* ---- jetpack ---- */
   /* CYCLE 82: the jet used to come on 11px above where the thumb landed, so a
      slightly diagonal push lit it by accident and a small move let it go */
-  var wantJet = keys.up || (L.on && (L.y - L.oy) < -32*K);
+  /* CYCLE 135 (fix 30): an optional hold-to-fly button for players who do not
+     want to push the move stick up to climb */
+  var wantJet = keys.up || (L.on && (L.y - L.oy) < -32*K) || !!(G.in.jump && G.in.jump.on);
   var wasThrust = p.thrust;
   p.thrust = false;
   if (wantJet && p.fuel > 0){
@@ -5858,6 +5860,28 @@ function drawHUD(){
     ctx.font = (bigT ? '800 ' : '700 ') + Math.round((bigT ? 20 : 11)*K) + 'px ' + MONO;
     ctx.fillStyle = bigT ? '#ff8fd8' : '#bfe0ff';
     spacedText(G.toastText, W/2, H*0.195, (bigT ? 5 : 2.6)*K);
+    /* CYCLE 134 (fix 74): every message was bare caps; a small mark says what
+       kind of news it is before the words are read */
+    if (!bigT){
+      var tt = G.toastText || '';
+      var warn = /WAVE|HEALTH|DECK|BOSS|ALPHA|SHORT|OUT|LOW|LUNGE|SPIT|JUMP|STEP/.test(tt);
+      /* spacedText adds 2.6K of tracking per gap, so the glyph has to sit
+         outside that width or it lands on the first letter */
+      var tw2 = ctx.measureText(tt).width + Math.max(0, tt.length - 1)*2.6*K;
+      var gx2 = W/2 - tw2*0.5 - 13*K, gy2 = H*0.195;
+      ctx.save();
+      ctx.fillStyle = warn ? 'rgba(255,180,120,0.9)' : 'rgba(160,205,255,0.9)';
+      if (warn){
+        ctx.beginPath();
+        ctx.moveTo(gx2, gy2 + 3.5*K);
+        ctx.lineTo(gx2 + 4*K, gy2 - 3.5*K);
+        ctx.lineTo(gx2 + 8*K, gy2 + 3.5*K);
+        ctx.closePath(); ctx.fill();
+      } else {
+        ctx.beginPath(); ctx.arc(gx2 + 4*K, gy2, 3.4*K, 0, Math.PI*2); ctx.fill();
+      }
+      ctx.restore();
+    }
     ctx.globalAlpha = 1;
   }
   ctx.restore();
@@ -6087,6 +6111,24 @@ function drawHurt(){
 /* =====================  title / over  ===================== */
 
 /* =====================  buttons / menus  ===================== */
+/* CYCLE 135 (fix 30): where the optional fly button sits, so the draw, the
+   hit test and the touch handler all use one rectangle */
+function jumpBtnRect(){
+  var w = 56*K, h = 56*K;
+  return { id:'jump', label:'', x:W - 18*K - w, y:H*0.80 - h*0.5, w:w, h:h };
+}
+
+/* CYCLE 135 (fix 30): claims a touch that lands on the fly button. Returns
+   true when it did, so the caller stops before making a stick. */
+function tryJumpButton(x, y, pointerId){
+  if (G.state !== 'play' || !G.settings.jumpBtn) return false;
+  var jb = jumpBtnRect();
+  if (!(x > jb.x && x < jb.x + jb.w && y > jb.y && y < jb.y + jb.h)) return false;
+  if (!G.in.jump) G.in.jump = { on:false, id:null };
+  G.in.jump.on = true; G.in.jump.id = pointerId;
+  return true;
+}
+
 function uiButtons(){
   var list = [];
   if (G.state === 'title'){
@@ -6125,7 +6167,8 @@ function uiButtons(){
     list.push({ id:'assist', label:'TAKE LESS DAMAGE   ' + (G.settings.assist ? 'ON' : 'OFF'), x:W/2-112*K, y:H*0.36+174*K, w:224*K, h:46*K });
     list.push({ id:'calm', label:'FEWER EFFECTS   ' + (G.settings.calm ? 'ON' : 'OFF'), x:W/2-112*K, y:H*0.36+232*K, w:224*K, h:46*K });
     list.push({ id:'dmgnum', label:'DAMAGE NUMBERS   ' + (G.settings.dmgNum ? 'ON' : 'OFF'), x:W/2-112*K, y:H*0.36+290*K, w:224*K, h:46*K });
-    list.push({ id:'back', label:'BACK', x:W/2-112*K, y:H*0.36+348*K, w:224*K, h:42*K });
+    list.push({ id:'jumpbtn', label:'FLY BUTTON   ' + (G.settings.jumpBtn ? 'ON' : 'OFF'), x:W/2-112*K, y:H*0.36+348*K, w:224*K, h:46*K });
+    list.push({ id:'back', label:'BACK', x:W/2-112*K, y:H*0.36+406*K, w:224*K, h:42*K });
   } else if (G.state === 'endlessover'){
     list.push({ id:'endless', label:'RUN IT AGAIN', x:W/2-108*K, y:H*0.645, w:216*K, h:48*K, primary:true });
     list.push({ id:'quit', label:'MENU', x:W/2-108*K, y:H*0.645+58*K, w:216*K, h:40*K });
@@ -6146,6 +6189,7 @@ function uiButtons(){
     list.push({ id:'quit', label:'QUIT TO MENU', x:W/2-108*K, y:H*0.42+(canHeal ? 210 : 160)*K, w:216*K, h:42*K });
   } else if (G.state === 'play'){
     list.push({ id:'pause', label:'', x:W-46*K, y:10*K + SAFE_TOP, w:36*K, h:32*K });
+    if (G.settings.jumpBtn) list.push(jumpBtnRect());
     /* CYCLE 114 (fix 10): tap the gun name to cycle the guns he owns. Only
        shown when there is more than one, so it never adds a dead control. */
     if (ownedGuns().length > 1){
@@ -6263,6 +6307,11 @@ function doButton(id){
     saveSetting('dmgNum', G.settings.dmgNum);
     return;
   }
+  if (id === 'jumpbtn'){
+    G.settings.jumpBtn = !G.settings.jumpBtn;
+    saveSetting('jumpBtn', G.settings.jumpBtn);
+    return;
+  }
   if (id === 'sound'){
     setSound(!G.settings.sound);
     /* PORT cycle 67: the click every button opens with plays while the master
@@ -6300,6 +6349,27 @@ function drawButtons(){
     var b = list[i];
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
+    if (b.id === 'jump'){
+      /* CYCLE 135 (fix 30) */
+      var jcx = b.x + b.w/2, jcy = b.y + b.h/2, jr = b.w/2;
+      var held = G.in.jump && G.in.jump.on;
+      ctx.fillStyle = held ? 'rgba(92,150,255,0.42)' : 'rgba(12,18,32,0.55)';
+      ctx.beginPath(); ctx.arc(jcx, jcy, jr, 0, Math.PI*2); ctx.fill();
+      ctx.strokeStyle = held ? 'rgba(180,215,255,0.95)' : 'rgba(140,175,255,0.45)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.arc(jcx, jcy, jr - 0.7, 0, Math.PI*2); ctx.stroke();
+      ctx.fillStyle = held ? '#eaf1ff' : 'rgba(200,220,250,0.85)';
+      ctx.beginPath();
+      ctx.moveTo(jcx, jcy - 9*K);
+      ctx.lineTo(jcx + 8*K, jcy + 2*K);
+      ctx.lineTo(jcx + 3*K, jcy + 2*K);
+      ctx.lineTo(jcx + 3*K, jcy + 8*K);
+      ctx.lineTo(jcx - 3*K, jcy + 8*K);
+      ctx.lineTo(jcx - 3*K, jcy + 2*K);
+      ctx.lineTo(jcx - 8*K, jcy + 2*K);
+      ctx.closePath(); ctx.fill();
+      continue;
+    }
     if (b.id === 'pause'){
       ctx.fillStyle = 'rgba(10,14,26,0.72)';
       rr(b.x, b.y, b.w, b.h, 8*K); ctx.fill();
@@ -6606,7 +6676,9 @@ function drawOver(){
   var fade = clamp((G.deadT - 0.55)/0.6, 0, 1);
   if (fade <= 0) return;
   ctx.globalAlpha = fade;
-  ctx.fillStyle = 'rgba(5,6,10,0.62)';
+  /* CYCLE 134 (fix 78): a neutral black scrim read as a menu; the death now
+     keeps a little of the damage colour in it */
+  ctx.fillStyle = 'rgba(14,4,10,0.66)';
   ctx.fillRect(0, 0, W, H);
   scoreCard(H*0.268, H*0.618, 'rgba(255,107,208,0.55)');
   ctx.textAlign = 'center';
@@ -6966,6 +7038,9 @@ canvas.addEventListener('pointerdown', function(e){
     G.in.mouse.down = true; G.in.mouse.used = true;
     return;
   }
+  /* CYCLE 135 (fix 30): the fly button takes the touch instead of starting a
+     stick, or the button and the aim stick would fight for the same thumb */
+  if (tryJumpButton(p.x, p.y, e.pointerId)) return;
   var stick = stickForX(p.x);
   if (!stick.on){
     stick.on = true; stick.id = e.pointerId;
@@ -6989,6 +7064,7 @@ canvas.addEventListener('pointermove', function(e){
 
 function endPointer(e){
   if (e.pointerType === 'mouse'){ G.in.mouse.down = false; }
+  if (G.in.jump && G.in.jump.on && G.in.jump.id === e.pointerId){ G.in.jump.on = false; G.in.jump.id = null; }
   var st = [G.in.left, G.in.right];
   for (var i = 0; i < st.length; i++){
     if (st[i].on && st[i].id === e.pointerId){ st[i].on = false; st[i].id = null; }
@@ -7361,7 +7437,8 @@ if (Q.get('debug')){
     REGEN:REGEN, enemyNear:enemyNear, updateRegen:updateRegen, cycleGun:cycleGun, ownedGuns:ownedGuns,
     aimAssist:aimAssist, noteLevelBest:noteLevelBest, startEndless:startEndless, deathSplit:deathSplit,
     die:die, hurtPlayer:hurtPlayer, killerHint:killerHint, stickForX:stickForX, chargeClear:chargeClear,
-    safeTop:function(){ return SAFE_TOP; }, setSafeTop:function(v){ SAFE_TOP = v; } };
+    safeTop:function(){ return SAFE_TOP; }, setSafeTop:function(v){ SAFE_TOP = v; }, jumpBtnRect:jumpBtnRect,
+    tryJumpButton:tryJumpButton };
 }
 if (SHEET){
   drawSheet();
