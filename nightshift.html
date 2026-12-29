@@ -1318,7 +1318,7 @@ var G = {
    so the one place he could check the version was lying. Bump this with every
    delivery, in the same step that builds the bundle. */
 var GAME_VER = '1.0.3';
-var SAVE = { best:0, bestLevel:1, coins:0, gems:0, kills:0, runs:0, tutorial:0, progress:1, unlocked:{}, endlessBest:0, dynTut:{}, levelBest:{} };
+var SAVE = { best:0, bestLevel:1, coins:0, gems:0, kills:0, runs:0, tutorial:0, progress:1, unlocked:{}, endlessBest:0, dynTut:{}, levelBest:{}, gun:'rifle' };
 /* CYCLE 138 (fix 51): the save file had no version, so a build that added a
    field had no way to tell an old file from a new one and no place to put a
    migration. v1 is the current shape; anything older gets the fields it is
@@ -1336,6 +1336,9 @@ function migrateSave(o){
     if (typeof o.endlessBest !== 'number') o.endlessBest = 0;
     if (!o.unlocked || typeof o.unlocked !== 'object') o.unlocked = {};
     if (!o.dynTut || typeof o.dynTut !== 'object') o.dynTut = {};
+    /* CYCLE 155: the arsenal screen lets him pick the gun a run starts with,
+       so an old save needs the field it never had */
+    if (typeof o.gun !== 'string') o.gun = 'rifle';
     v = 1;
   }
   o.v = v;
@@ -1671,7 +1674,17 @@ function newPlayer(){
   };
 }
 function newPlayerChar(){
-  return applyChar(newPlayer());
+  var p = applyChar(newPlayer());
+  /* CYCLE 155: start the run with the gun he picked in the arsenal, as long
+     as he still owns it - a save edited by hand cannot hand him a locked gun */
+  var g = (SAVE.gun && WEAPONS[SAVE.gun] && unlocked(SAVE.gun)) ? SAVE.gun : 'rifle';
+  if (g !== p.weapon && WEAPONS[g]){
+    p.weapon = g;
+    p.magSize = Math.max(1, Math.round(WEAPONS[g].mag*(p.magMul || 1)));
+    p.mag = p.magSize;
+    p.reloadMax = WEAPONS[g].reload;
+  }
+  return p;
 }
 
 /* =====================  audio  =====================
@@ -2533,14 +2546,14 @@ function nextUnlock(){
 }
 
 var WEAPONS = {
-  rifle:   { name:'RIFLE',   mag:14, reload:1.15, interval:0.098, dmg:1, spread:0.035, speed:1650, pellets:1, shake:3.2, kick:26 },
-  smg:     { name:'SMG',     mag:30, reload:1.45, interval:0.058, dmg:1, spread:0.055, speed:1500, pellets:1, shake:2.2, kick:16 },
-  shotgun: { name:'SHOTGUN', mag:6,  reload:1.85, interval:0.62,  dmg:1, spread:0.150, speed:1320, pellets:7, shake:7.5, kick:70 },
+  rifle:   { name:'RIFLE',   cls:'rifle',   mag:14, reload:1.15, interval:0.098, dmg:1, spread:0.035, speed:1650, pellets:1, shake:3.2, kick:26 },
+  smg:     { name:'SMG',     cls:'smg',     mag:30, reload:1.45, interval:0.058, dmg:1, spread:0.055, speed:1500, pellets:1, shake:2.2, kick:16 },
+  shotgun: { name:'SHOTGUN', cls:'shotgun', mag:6,  reload:1.85, interval:0.62,  dmg:1, spread:0.150, speed:1320, pellets:7, shake:7.5, kick:70 },
   /* cycle 98: the two diamond guns. The magnum trades rate for punch - one
      round drops a runner and staggers a brute - and the flamer is a short,
      wide spray that only reaches across a room. */
-  magnum:  { name:'MAGNUM',  mag:6,  reload:1.70, interval:0.46,  dmg:5, spread:0.015, speed:2100, pellets:1, shake:8.0, kick:78, col:'#ffd08a', wide:3.2, pierce:1 },
-  flamer:  { name:'FLAMER',  mag:60, reload:2.30, interval:0.040, dmg:1, spread:0.290, speed:640,  pellets:1, shake:1.0, kick:5,  range:340, col:'#ffb066' }
+  magnum:  { name:'MAGNUM',  cls:'pistol',  mag:6,  reload:1.70, interval:0.46,  dmg:5, spread:0.015, speed:2100, pellets:1, shake:8.0, kick:78, col:'#ffd08a', wide:3.2, pierce:1 },
+  flamer:  { name:'FLAMER',  cls:'special', mag:60, reload:2.30, interval:0.040, dmg:1, spread:0.290, speed:640,  pellets:1, shake:1.0, kick:5,  range:340, col:'#ffb066' }
 };
 
 function solids(){
@@ -6924,13 +6937,15 @@ function uiButtons(){
       list.push({ id:'newrun', label: newrunArm > 0 ? 'CONFIRM RESET' : 'NEW RUN', x:W/2-104*K, y:by+62*K, w:208*K, h:40*K });
       list.push({ id:'endless', label:'ENDLESS  90s', x:W/2-104*K, y:by+112*K, w:208*K, h:40*K });
       list.push({ id:'profile', label:'PROFILE', x:W/2-104*K, y:by+162*K, w:208*K, h:40*K });
-      list.push({ id:'shop', label:'CHARACTERS', x:W/2-104*K, y:by+212*K, w:208*K, h:40*K });
+      list.push({ id:'shop', label:'CHARACTERS', x:W/2-108*K, y:by+212*K, w:104*K, h:40*K });
+      list.push({ id:'arsenal', label:'ARSENAL', x:W/2+4*K, y:by+212*K, w:104*K, h:40*K });
       list.push({ id:'settings', label:'SETTINGS', x:W/2-104*K, y:by+262*K, w:208*K, h:40*K });
     } else {
       list.push({ id:'play', label:'PLAY', x:W/2-98*K, y:by, w:196*K, h:52*K, primary:true });
       list.push({ id:'endless', label:'ENDLESS  90s', x:W/2-98*K, y:by+62*K, w:196*K, h:40*K });
       list.push({ id:'profile', label:'PROFILE', x:W/2-98*K, y:by+112*K, w:196*K, h:40*K });
-      list.push({ id:'shop', label:'CHARACTERS', x:W/2-98*K, y:by+162*K, w:196*K, h:40*K });
+      list.push({ id:'shop', label:'CHARACTERS', x:W/2-102*K, y:by+162*K, w:98*K, h:40*K });
+      list.push({ id:'arsenal', label:'ARSENAL', x:W/2+4*K, y:by+162*K, w:98*K, h:40*K });
       list.push({ id:'settings', label:'SETTINGS', x:W/2-98*K, y:by+212*K, w:196*K, h:40*K });
     }
   } else if (G.state === 'shop'){
@@ -6955,6 +6970,26 @@ function uiButtons(){
     }
     list.push({ id:'shprev', label:'PREV', x:W/2 - 112*K, y:H*0.735, w:70*K, h:36*K });
     list.push({ id:'shnext', label:'NEXT', x:W/2 + 42*K, y:H*0.735, w:70*K, h:36*K });
+    list.push({ id:'back', label:'BACK', x:W/2 - 112*K, y:H*0.795, w:224*K, h:40*K });
+  } else if (G.state === 'arsenal'){
+    var f3 = arsFilt();
+    var cw3 = W*0.145, gap3 = W*0.008;
+    for (var qi = 0; qi < ARS_CLASSES.length; qi++){
+      list.push({ id:'arc:' + ARS_CLASSES[qi], label:'', x:W*0.045 + qi*(cw3 + gap3), y:H*0.145, w:cw3, h:22*K });
+    }
+    var alst = arsList();
+    var st3 = f3.page*ARS_PAGE;
+    var A3 = arsGeo(), cwid3 = A3.cwid, chgt3 = A3.chgt, gx3 = A3.gx, gy3 = A3.gy, vgap3 = A3.vgap;
+    for (var ai = 0; ai < ARS_PAGE; ai++){
+      var idx3 = st3 + ai;
+      if (idx3 >= alst.length) break;
+      var k3 = alst[idx3];
+      var col3 = ai % 2, row3 = Math.floor(ai/2);
+      list.push({ id:(unlocked(k3) ? 'areq:' : 'arbuy:') + k3, label:'',
+                  x:gx3 + col3*(cwid3 + W*0.03), y:gy3 + row3*(chgt3 + vgap3), w:cwid3, h:chgt3 });
+    }
+    list.push({ id:'arprev', label:'PREV', x:W/2 - 112*K, y:H*0.735, w:70*K, h:36*K });
+    list.push({ id:'arnext', label:'NEXT', x:W/2 + 42*K, y:H*0.735, w:70*K, h:36*K });
     list.push({ id:'back', label:'BACK', x:W/2 - 112*K, y:H*0.795, w:224*K, h:40*K });
   } else if (G.state === 'profile'){
     /* CYCLE 127 (fix 19): every level he has reached is playable straight from
@@ -7057,6 +7092,21 @@ function doButton(id){
   sfxUi();
   if (id === 'savecode'){ openCodeBox(true); return; }
   if (id === 'shop'){ G.state = 'shop'; shopFilt().page = 0; return; }
+  if (id === 'arsenal'){ G.state = 'arsenal'; arsFilt().page = 0; return; }
+  if (id.indexOf('arc:') === 0){ arsFilt().cls = id.slice(4); arsFilt().page = 0; return; }
+  if (id === 'arprev'){ arsFilt().page = Math.max(0, arsFilt().page - 1); return; }
+  if (id === 'arnext'){ var mx = Math.max(0, Math.ceil(arsList().length/ARS_PAGE) - 1); arsFilt().page = Math.min(mx, arsFilt().page + 1); return; }
+  if (id.indexOf('arbuy:') === 0){
+    var gb = id.slice(6);
+    if (buyGun(gb)){ equipGun(gb); toast(WEAPONS[gb].name + ' UNLOCKED'); }
+    else toast(canAfford(arsPrice(gb) || {}) ? 'LOCKED' : 'NOT ENOUGH');
+    return;
+  }
+  if (id.indexOf('areq:') === 0){
+    var ge = id.slice(5);
+    if (equipGun(ge)) toast(WEAPONS[ge].name + ' EQUIPPED');
+    return;
+  }
   if (id.indexOf('shs:') === 0){ shopFilt().style = id.slice(4); shopFilt().page = 0; return; }
   if (id.indexOf('sht:') === 0){ shopFilt().tier = id.slice(4); shopFilt().page = 0; return; }
   if (id === 'shprev'){ shopFilt().page = Math.max(0, shopFilt().page - 1); return; }
@@ -7735,6 +7785,184 @@ function drawShop(){
   drawButtons();
 }
 
+/* =====================  arsenal  =====================
+   Every gun in one place. Class chips across the top, six to a page, the gun
+   he is holding marked, locked ones priced. Tapping an owned gun makes it the
+   gun every run starts with; tapping a locked one buys it for the same price
+   as the level-end card and then holds it. Nothing here changes how a gun
+   shoots: the numbers are the ones the game already uses. */
+var ARS_CLASSES = ['all','pistol','smg','rifle','shotgun','special'];
+var ARS_ORDER = ['rifle','smg','shotgun','magnum','flamer'];
+var ARS_PAGE = 6;
+var ARS_COL = { pistol:'#ffd08a', smg:'#9ad8ff', rifle:'#8fb6ff', shotgun:'#ffb066', special:'#c39bff' };
+function arsGeo(){ return { cwid:W*0.455, chgt:H*0.150, gx:W*0.03, gy:H*0.20, vgap:H*0.010 }; }
+function arsFilt(){
+  if (!G.arsF) G.arsF = { cls:'all', page:0 };
+  return G.arsF;
+}
+function arsList(){
+  var f = arsFilt();
+  return ARS_ORDER.filter(function(k){ return f.cls === 'all' || WEAPONS[k].cls === f.cls; });
+}
+function arsPrice(k){
+  for (var i = 0; i < UNLOCKS.length; i++){ if (UNLOCKS[i].w === k) return UNLOCKS[i]; }
+  return null;
+}
+function buyGun(id){
+  var u = arsPrice(id);
+  if (!u || unlocked(id) || !canAfford(u)) return false;
+  spendRun(u.coins || u.gems, !u.coins);
+  SAVE.unlocked[id] = true;
+  persist();
+  return true;
+}
+function equipGun(id){
+  if (!unlocked(id)) return false;
+  SAVE.gun = id;
+  persist();
+  /* a live run swaps the gun in his hands and keeps the mag it had, so the
+     arsenal cannot be used as a free reload */
+  if (G.player && (G.state === 'play' || G.state === 'pause')){
+    var mag = G.player.mag;
+    equip(G.player, id);
+    G.player.mag = Math.min(mag, G.player.magSize);
+  }
+  return true;
+}
+function arsStats(k){
+  var w = WEAPONS[k];
+  return [
+    ['DMG',  String(w.dmg) + (w.pellets > 1 ? 'x' + w.pellets : '')],
+    ['RATE', (1/w.interval).toFixed(1) + '/S'],
+    ['MAG',  String(w.mag)],
+    ['SPRD', (w.spread*57.3).toFixed(1) + '°'],
+    ['RNG',  w.range ? 'SHORT' : 'FULL'],
+    ['RLD',  w.reload.toFixed(2) + 'S']
+  ];
+}
+
+/* a small gun drawn from boxes, so a slot reads as a slot before he reads the
+   name. Shape only: every class gets a different silhouette, no detail that
+   would pretend to be art. */
+function drawGunGlyph(cx, cy, u, cls, tint, dim){
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.globalAlpha = dim ? 0.38 : 1;
+  ctx.fillStyle = tint;
+  var dark = 'rgba(10,14,24,0.9)';
+  function bx(x, y, w, h, c){ ctx.fillStyle = c || tint; ctx.fillRect(x*u, y*u, w*u, h*u); }
+  if (cls === 'pistol'){
+    bx(-26, -3, 34, 6);
+    bx(-14, 3, 9, 12, dark);
+    bx(4, 3, 5, 8, dark);
+    bx(-26, -3, 8, 4);
+  } else if (cls === 'smg'){
+    bx(-30, -4, 46, 7);
+    bx(-18, 3, 8, 16, dark);
+    bx(6, 3, 6, 10, dark);
+    bx(-30, -4, 10, 5);
+    bx(16, -2, 10, 3, dark);
+  } else if (cls === 'rifle'){
+    bx(-40, -3, 62, 6);
+    bx(-40, -3, 14, 8);
+    bx(-16, 3, 8, 13, dark);
+    bx(10, 3, 6, 9, dark);
+    bx(22, -6, 6, 4, dark);
+  } else if (cls === 'shotgun'){
+    bx(-42, -5, 64, 9);
+    bx(-10, 4, 16, 5, dark);
+    bx(-42, -5, 18, 9);
+    bx(22, -3, 6, 4, dark);
+  } else {
+    bx(-26, -8, 40, 12);
+    bx(14, -5, 12, 6, dark);
+    bx(-22, 4, 12, 14, dark);
+    bx(-26, -8, 10, 12);
+  }
+  ctx.restore();
+}
+
+function drawArsenal(){
+  var g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#080b16'); g.addColorStop(1, '#070910');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = '800 ' + Math.round(19*K) + 'px ' + DISPLAY;
+  ctx.fillStyle = '#eaf1ff';
+  spacedText('ARSENAL', W/2, H*0.075, 4*K);
+  ctx.font = '700 ' + Math.round(10*K) + 'px ' + MONO;
+  ctx.fillStyle = '#ffd479';
+  ctx.fillText('COIN ' + num(walletCoins()) + '   ·   GEM ' + num(walletGems()), W/2, H*0.075 + 26*K);
+  /* class chips */
+  var f = arsFilt(), i;
+  var cw = W*0.145, gap = W*0.008, rowY = H*0.145;
+  for (i = 0; i < ARS_CLASSES.length; i++){
+    var on = f.cls === ARS_CLASSES[i];
+    var cx = W*0.045 + i*(cw + gap);
+    ctx.fillStyle = on ? 'rgba(90,140,255,0.85)' : 'rgba(30,40,66,0.85)';
+    rr(cx, rowY, cw, 22*K, 6*K); ctx.fill();
+    ctx.font = '700 ' + Math.round(7.5*K) + 'px ' + MONO;
+    ctx.fillStyle = on ? '#fff' : 'rgba(170,190,225,0.8)';
+    ctx.fillText(ARS_CLASSES[i].toUpperCase(), cx + cw/2, rowY + 11*K);
+  }
+  var list = arsList();
+  var pages = Math.max(1, Math.ceil(list.length / ARS_PAGE));
+  if (f.page >= pages) f.page = pages - 1;
+  if (f.page < 0) f.page = 0;
+  var start = f.page*ARS_PAGE;
+  var AG = arsGeo(), cwid = AG.cwid, chgt = AG.chgt, gx = AG.gx, gy = AG.gy, vgap = AG.vgap;
+  var held = SAVE.gun || 'rifle';
+  for (i = 0; i < ARS_PAGE; i++){
+    var idx = start + i;
+    if (idx >= list.length) break;
+    var k = list[idx], w = WEAPONS[k];
+    var col = i % 2, row = Math.floor(i/2);
+    var x = gx + col*(cwid + W*0.03), y = gy + row*(chgt + vgap);
+    var owned = unlocked(k), equipped = owned && held === k;
+    var tint = ARS_COL[w.cls] || '#8fb6ff';
+    ctx.fillStyle = equipped ? 'rgba(28,58,74,0.95)' : (owned ? 'rgba(26,38,60,0.95)' : 'rgba(18,24,38,0.95)');
+    rr(x, y, cwid, chgt, 10*K); ctx.fill();
+    ctx.strokeStyle = equipped ? 'rgba(79,214,232,0.85)' : 'rgba(120,160,255,0.20)';
+    ctx.lineWidth = 1; rr(x + 0.5, y + 0.5, cwid - 1, chgt - 1, 10*K); ctx.stroke();
+    /* the gun's own colour band, so a class reads from across the page */
+    /* the gun's own band, with the shape of the gun drawn in it in dark ink,
+       so the slot reads as a gun slot before the name is read */
+    ctx.fillStyle = owned ? tint : 'rgba(90,105,135,0.55)';
+    rr(x + 8*K, y + 8*K, cwid - 16*K, 22*K, 5*K); ctx.fill();
+    drawGunGlyph(x + cwid/2, y + 19*K, K*0.92, w.cls, 'rgba(9,13,24,0.88)', false);
+    ctx.textAlign = 'left';
+    ctx.font = '800 ' + Math.round(11*K) + 'px ' + MONO;
+    ctx.fillStyle = owned ? '#eaf1ff' : 'rgba(200,212,236,0.75)';
+    ctx.fillText(w.name, x + 8*K, y + 42*K);
+    ctx.font = '600 ' + Math.round(7*K) + 'px ' + MONO;
+    ctx.fillStyle = 'rgba(150,175,220,0.85)';
+    ctx.fillText(w.cls.toUpperCase() + '  ·  ' + (w.pellets > 1 ? w.pellets + ' PELLETS' : 'SINGLE'), x + 8*K, y + 54*K);
+    var st = arsStats(k);
+    ctx.font = '600 ' + Math.round(7*K) + 'px ' + MONO;
+    for (var si = 0; si < st.length; si++){
+      var sx = x + 8*K + (si % 3)*((cwid - 16*K)/3), sy = y + 70*K + Math.floor(si/3)*13*K;
+      ctx.fillStyle = 'rgba(140,165,205,0.75)';
+      ctx.fillText(st[si][0], sx, sy);
+      ctx.fillStyle = owned ? 'rgba(215,232,255,0.95)' : 'rgba(160,175,200,0.7)';
+      ctx.fillText(st[si][1], sx + 24*K, sy);
+    }
+    ctx.textAlign = 'right';
+    ctx.font = '800 ' + Math.round(9*K) + 'px ' + MONO;
+    if (equipped){ ctx.fillStyle = '#4fd6e8'; ctx.fillText('EQUIPPED', x + cwid - 8*K, y + chgt - 12*K); }
+    else if (owned){ ctx.fillStyle = '#8fb6ff'; ctx.fillText('TAP TO EQUIP', x + cwid - 8*K, y + chgt - 12*K); }
+    else {
+      var pr = arsPrice(k);
+      ctx.fillStyle = (pr && canAfford(pr)) ? '#ffd479' : 'rgba(200,150,120,0.75)';
+      ctx.fillText(pr ? (pr.coins ? num(pr.coins) + ' C' : num(pr.gems) + ' G') : 'LOCKED', x + cwid - 8*K, y + chgt - 12*K);
+    }
+    ctx.textAlign = 'center';
+  }
+  ctx.font = '700 ' + Math.round(9*K) + 'px ' + MONO;
+  ctx.fillStyle = 'rgba(170,190,225,0.85)';
+  ctx.fillText((f.page + 1) + ' / ' + pages + '   ·   ' + list.length + ' SHOWN', W/2, H*0.712);
+  drawButtons();
+}
+
 function drawProfile(){
   var g = ctx.createLinearGradient(0, 0, 0, H);
   g.addColorStop(0, '#080b16');
@@ -8039,6 +8267,7 @@ function draw(){
   else if (G.state === 'settings') drawSettings();
   else if (G.state === 'profile') drawProfile();
   else if (G.state === 'shop') drawShop();
+  else if (G.state === 'arsenal') drawArsenal();
   else if (G.state === 'pause') drawPause();
   else if (G.state === 'win') drawWin();
   else if (G.state === 'endlessover') drawEndlessOver();
