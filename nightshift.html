@@ -5992,7 +5992,11 @@ function drawSticks(){
 
 /* the level-end card: one place for its geometry, so the button that buys a
    gun sits on the same rectangle the card draws (cycle 98) */
-function rewardPanel(){ var rw = Math.min(W*0.88, 330*K); return { rx:(W-rw)/2, ry:H*0.235, rw:rw, rh:210*K }; }
+/* CYCLE 140 (fix 55b): the UNLOCK button sat at ry+152K, which is exactly
+   where the health row (ry+162K) is drawn, so on a small phone the button and
+   the health line overlapped. The panel is 26K taller and the button sits
+   under the health row. */
+function rewardPanel(){ var rw = Math.min(W*0.88, 330*K); return { rx:(W-rw)/2, ry:H*0.235, rw:rw, rh:236*K }; }
 
 function drawBanner(){
   if (G.state !== 'play') return;
@@ -6256,7 +6260,7 @@ function uiButtons(){
       var nuBtn = nextUnlock();
       if (nuBtn && canAfford(nuBtn)){
         var RPB = rewardPanel();
-        list.push({ id:'unlock', label:'UNLOCK', x:W/2-80*K, y:RPB.ry + 152*K, w:160*K, h:30*K, primary:true });
+        list.push({ id:'unlock', label:'UNLOCK', x:W/2-80*K, y:RPB.ry + 178*K, w:160*K, h:30*K, primary:true });
       }
     }
   } else if (G.state === 'over'){
