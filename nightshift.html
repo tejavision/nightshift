@@ -1379,9 +1379,11 @@ try {
 function saveCode(){
   var u = [], k;
   for (k in (SAVE.unlocked || {})) if (SAVE.unlocked[k]) u.push(k);
+  var ch = [], k2;
+  for (k2 in (SAVE.chars || {})) if (SAVE.chars[k2]) ch.push(k2);
   var d = { c: SAVE.coins|0, g: SAVE.gems|0, u: u, b: SAVE.best|0,
             p: SAVE.progress|0, k: SAVE.kills|0, r: SAVE.runs|0,
-            e: SAVE.endlessBest|0 };
+            e: SAVE.endlessBest|0, h: ch, q: SAVE.char || 'reaper' };
   var json = JSON.stringify(d);
   var b64 = btoa(unescape(encodeURIComponent(json)))
     .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -1417,6 +1419,14 @@ function loadSaveCode(raw){
   SAVE.kills = num(d.k, 0, 9999999);
   SAVE.runs = num(d.r, 0, 9999999);
   SAVE.unlocked = {};
+  SAVE.chars = {};
+  if (Object.prototype.toString.call(d.h) === '[object Array]'){
+    for (i = 0; i < d.h.length; i++){
+      var cid = d.h[i];
+      if (typeof cid === 'string' && PLAYER_BY_ID[cid]) SAVE.chars[cid] = true;
+    }
+  }
+  if (typeof d.q === 'string' && PLAYER_BY_ID[d.q]) SAVE.char = d.q;
   if (Object.prototype.toString.call(d.u) === '[object Array]'){
     for (i = 0; i < d.u.length; i++){
       var w = d.u[i];
@@ -6914,13 +6924,38 @@ function uiButtons(){
       list.push({ id:'newrun', label: newrunArm > 0 ? 'CONFIRM RESET' : 'NEW RUN', x:W/2-104*K, y:by+62*K, w:208*K, h:40*K });
       list.push({ id:'endless', label:'ENDLESS  90s', x:W/2-104*K, y:by+112*K, w:208*K, h:40*K });
       list.push({ id:'profile', label:'PROFILE', x:W/2-104*K, y:by+162*K, w:208*K, h:40*K });
-      list.push({ id:'settings', label:'SETTINGS', x:W/2-104*K, y:by+212*K, w:208*K, h:40*K });
+      list.push({ id:'shop', label:'CHARACTERS', x:W/2-104*K, y:by+212*K, w:208*K, h:40*K });
+      list.push({ id:'settings', label:'SETTINGS', x:W/2-104*K, y:by+262*K, w:208*K, h:40*K });
     } else {
       list.push({ id:'play', label:'PLAY', x:W/2-98*K, y:by, w:196*K, h:52*K, primary:true });
       list.push({ id:'endless', label:'ENDLESS  90s', x:W/2-98*K, y:by+62*K, w:196*K, h:40*K });
       list.push({ id:'profile', label:'PROFILE', x:W/2-98*K, y:by+112*K, w:196*K, h:40*K });
-      list.push({ id:'settings', label:'SETTINGS', x:W/2-98*K, y:by+162*K, w:196*K, h:40*K });
+      list.push({ id:'shop', label:'CHARACTERS', x:W/2-98*K, y:by+162*K, w:196*K, h:40*K });
+      list.push({ id:'settings', label:'SETTINGS', x:W/2-98*K, y:by+212*K, w:196*K, h:40*K });
     }
+  } else if (G.state === 'shop'){
+    var f2 = shopFilt();
+    var cw2 = W*0.17, gap2 = W*0.012;
+    for (var si = 0; si < SHOP_STYLES.length; si++){
+      list.push({ id:'shs:' + SHOP_STYLES[si], label:'', x:W*0.035 + si*(cw2 + gap2), y:H*0.145, w:cw2, h:22*K });
+    }
+    for (var ti = 0; ti < SHOP_TIERS.length; ti++){
+      list.push({ id:'sht:' + SHOP_TIERS[ti], label:'', x:W*0.035 + ti*(cw2 + gap2), y:H*0.145 + 28*K, w:cw2, h:22*K });
+    }
+    var lst = shopList();
+    var st0 = f2.page*SHOP_PAGE;
+    var G2 = shopGeo(), cwid2 = G2.cwid, chgt2 = G2.chgt, gx2 = G2.gx, gy2 = G2.gy, vgap2 = G2.vgap;
+    for (var ci = 0; ci < SHOP_PAGE; ci++){
+      var idx2 = st0 + ci;
+      if (idx2 >= lst.length) break;
+      var c2 = lst[idx2];
+      var col2 = ci % 2, row2 = Math.floor(ci/2);
+      list.push({ id:(ownsChar(c2.id) ? 'use:' : 'buy:') + c2.id, label:'',
+                  x:gx2 + col2*(cwid2 + W*0.03), y:gy2 + row2*(chgt2 + vgap2), w:cwid2, h:chgt2 });
+    }
+    list.push({ id:'shprev', label:'PREV', x:W/2 - 112*K, y:H*0.735, w:70*K, h:36*K });
+    list.push({ id:'shnext', label:'NEXT', x:W/2 + 42*K, y:H*0.735, w:70*K, h:36*K });
+    list.push({ id:'back', label:'BACK', x:W/2 - 112*K, y:H*0.795, w:224*K, h:40*K });
   } else if (G.state === 'profile'){
     /* CYCLE 127 (fix 19): every level he has reached is playable straight from
        the profile, so practising level 12 does not mean replaying eleven */
@@ -7021,6 +7056,22 @@ function doButton(id){
   audioInit();
   sfxUi();
   if (id === 'savecode'){ openCodeBox(true); return; }
+  if (id === 'shop'){ G.state = 'shop'; shopFilt().page = 0; return; }
+  if (id.indexOf('shs:') === 0){ shopFilt().style = id.slice(4); shopFilt().page = 0; return; }
+  if (id.indexOf('sht:') === 0){ shopFilt().tier = id.slice(4); shopFilt().page = 0; return; }
+  if (id === 'shprev'){ shopFilt().page = Math.max(0, shopFilt().page - 1); return; }
+  if (id === 'shnext'){ shopFilt().page = shopFilt().page + 1; return; }
+  if (id.indexOf('buy:') === 0){
+    var bid = id.slice(4);
+    if (buyChar(bid)){ toast((PLAYER_BY_ID[bid].name) + ' RECRUITED'); equipChar(bid); }
+    else toast('NOT ENOUGH COINS');
+    return;
+  }
+  if (id.indexOf('use:') === 0){
+    var uid = id.slice(4);
+    if (equipChar(uid)) toast(PLAYER_BY_ID[uid].name + ' EQUIPPED');
+    return;
+  }
   if (id !== 'newrun') newrunArm = 0;
   if (id !== 'quit') quitArm = 0;
   if (id === 'play'){ G.mode = 'campaign'; startGame(1); return; }
@@ -7536,6 +7587,154 @@ function drawOver(){
 }
 
 /* =====================  profile  ===================== */
+
+/* =====================  CYCLE 155: the character shop  =====================
+   Twenty slots, filters by play style and by level, a price, owned/locked and
+   the stat line that makes a choice possible. No character art yet - the art
+   direction is still being settled - so each card carries its palette as a
+   swatch band, its build name, its six stats and its perk. Six cards a page,
+   because a phone screen holds six and paging beats scrolling with a thumb. */
+var SHOP_PAGE = 6;
+/* one geometry for the cards, shared by the drawing and the hit testing, so a
+   card and its tap area can never drift apart */
+function shopGeo(){ return { cwid:W*0.455, chgt:H*0.142, gx:W*0.03, gy:H*0.245, vgap:H*0.010 }; }
+var SHOP_STYLES = ['all', 'assault', 'scout', 'heavy', 'support'];
+var SHOP_TIERS  = ['all', 'starter', 'mid', 'late'];
+function shopFilt(){
+  if (!G.shopF) G.shopF = { style:'all', tier:'all', page:0 };
+  return G.shopF;
+}
+function shopList(){
+  var f = shopFilt();
+  return PLAYERS.filter(function(c){
+    return (f.style === 'all' || c.style === f.style) && (f.tier === 'all' || c.tier === f.tier);
+  });
+}
+function ownsChar(id){ return id === 'reaper' || !!(SAVE.chars && SAVE.chars[id]); }
+function charPrice(c){ return c.price || 0; }
+function buyChar(id){
+  var c = PLAYER_BY_ID[id];
+  if (!c || ownsChar(id)) return false;
+  var price = charPrice(c);
+  if (SAVE.coins < price) return false;
+  SAVE.coins -= price;
+  if (!SAVE.chars) SAVE.chars = {};
+  SAVE.chars[id] = true;
+  persist();
+  return true;
+}
+function equipChar(id){
+  if (!ownsChar(id)) return false;
+  SAVE.char = id;
+  persist();
+  return true;
+}
+function statLine(c){
+  var s = c.st;
+  var f = function(v){ return (v >= 1 ? '+' : '') + Math.round((v - 1)*100) + '%'; };
+  return [['SPD',f(s.spd)],['HP',f(s.hp)],['FUEL',f(s.fuel)],['DMG',f(s.dmg)],['MAG',f(s.mag)],['RLD',f(s.rl)]];
+}
+function drawShop(){
+  var g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#080b16'); g.addColorStop(1, '#070910');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = '800 ' + Math.round(19*K) + 'px ' + DISPLAY;
+  ctx.fillStyle = '#eaf1ff';
+  spacedText('CHARACTERS', W/2, H*0.075, 4*K);
+  /* wallet */
+  ctx.font = '700 ' + Math.round(10*K) + 'px ' + MONO;
+  ctx.fillStyle = '#ffd479';
+  ctx.fillText('COIN ' + num(SAVE.coins), W/2, H*0.075 + 26*K);
+  /* filter chips */
+  var f = shopFilt(), i;
+  var cw = W*0.17, gap = W*0.012;
+  var rowY = H*0.145;
+  for (i = 0; i < SHOP_STYLES.length; i++){
+    var on = f.style === SHOP_STYLES[i];
+    var cx = W*0.035 + i*(cw + gap);
+    ctx.fillStyle = on ? 'rgba(90,140,255,0.85)' : 'rgba(30,40,66,0.85)';
+    rr(cx, rowY, cw, 22*K, 6*K); ctx.fill();
+    ctx.font = '700 ' + Math.round(7.5*K) + 'px ' + MONO;
+    ctx.fillStyle = on ? '#fff' : 'rgba(170,190,225,0.8)';
+    ctx.fillText(SHOP_STYLES[i] === 'all' ? 'ALL' : SHOP_STYLES[i].toUpperCase().slice(0, 7), cx + cw/2, rowY + 11*K);
+  }
+  rowY += 28*K;
+  for (i = 0; i < SHOP_TIERS.length; i++){
+    var on2 = f.tier === SHOP_TIERS[i];
+    var cx2 = W*0.035 + i*(cw + gap);
+    ctx.fillStyle = on2 ? 'rgba(154,208,111,0.85)' : 'rgba(30,40,66,0.85)';
+    rr(cx2, rowY, cw, 22*K, 6*K); ctx.fill();
+    ctx.font = '700 ' + Math.round(7.5*K) + 'px ' + MONO;
+    ctx.fillStyle = on2 ? '#08110a' : 'rgba(170,190,225,0.8)';
+    ctx.fillText(SHOP_TIERS[i] === 'all' ? 'ALL LVL' : SHOP_TIERS[i].toUpperCase(), cx2 + cw/2, rowY + 11*K);
+  }
+  /* cards */
+  var list = shopList();
+  var pages = Math.max(1, Math.ceil(list.length / SHOP_PAGE));
+  if (f.page >= pages) f.page = pages - 1;
+  if (f.page < 0) f.page = 0;
+  var start = f.page*SHOP_PAGE;
+  var GG = shopGeo(), cwid = GG.cwid, chgt = GG.chgt, gx = GG.gx, gy = GG.gy, vgap = GG.vgap;
+  for (i = 0; i < SHOP_PAGE; i++){
+    var idx = start + i;
+    if (idx >= list.length) break;
+    var c = list[idx];
+    var col = i % 2, row = Math.floor(i/2);
+    var x = gx + col*(cwid + W*0.03), y = gy + row*(chgt + vgap);
+    var owned = ownsChar(c.id), equipped = (SAVE.char || 'reaper') === c.id;
+    ctx.fillStyle = equipped ? 'rgba(40,80,60,0.9)' : (owned ? 'rgba(26,38,60,0.95)' : 'rgba(18,24,38,0.95)');
+    rr(x, y, cwid, chgt, 10*K); ctx.fill();
+    ctx.strokeStyle = equipped ? 'rgba(154,208,111,0.8)' : 'rgba(120,160,255,0.20)';
+    ctx.lineWidth = 1; rr(x + 0.5, y + 0.5, cwid - 1, chgt - 1, 10*K); ctx.stroke();
+    /* palette swatch band */
+    var pal = PLAYER_PAL[c.p] || PLAYER_PAL[0];
+    ctx.fillStyle = pal[0]; rr(x + 8*K, y + 8*K, cwid - 16*K, 10*K, 4*K); ctx.fill();
+    ctx.fillStyle = pal[1]; rr(x + 8*K, y + 8*K, (cwid - 16*K)*0.45, 10*K, 4*K); ctx.fill();
+    ctx.fillStyle = pal[2]; rr(x + 8*K + (cwid - 16*K)*0.45, y + 8*K, 4*K, 10*K, 2*K); ctx.fill();
+    /* name + style */
+    ctx.textAlign = 'left';
+    ctx.font = '800 ' + Math.round(10.5*K) + 'px ' + MONO;
+    ctx.fillStyle = '#eaf1ff';
+    ctx.fillText(c.name, x + 8*K, y + 28*K);
+    ctx.font = '600 ' + Math.round(7*K) + 'px ' + MONO;
+    ctx.fillStyle = 'rgba(150,175,220,0.85)';
+    ctx.fillText(c.style.toUpperCase() + '  ·  ' + c.tier.toUpperCase(), x + 8*K, y + 40*K);
+    /* stats, two rows of three */
+    var st = statLine(c);
+    ctx.font = '600 ' + Math.round(7*K) + 'px ' + MONO;
+    for (var k = 0; k < 6; k++){
+      var sx = x + 8*K + (k % 3)*((cwid - 16*K)/3), sy = y + 54*K + Math.floor(k/3)*11*K;
+      ctx.fillStyle = 'rgba(140,165,205,0.75)';
+      ctx.fillText(st[k][0], sx, sy);
+      ctx.fillStyle = st[k][1].charAt(0) === '-' ? '#ff9a9a' : '#9ad06f';
+      ctx.fillText(st[k][1], sx + 22*K, sy);
+    }
+    /* perk */
+    ctx.fillStyle = pal[1];
+    ctx.font = '700 ' + Math.round(7.5*K) + 'px ' + MONO;
+    ctx.fillText(c.perkName, x + 8*K, y + chgt - 24*K);
+    ctx.fillStyle = 'rgba(170,190,225,0.7)';
+    ctx.font = '500 ' + Math.round(6.5*K) + 'px ' + MONO;
+    ctx.fillText(c.perkText.slice(0, 34), x + 8*K, y + chgt - 14*K);
+    /* price / state */
+    ctx.textAlign = 'right';
+    ctx.font = '800 ' + Math.round(9*K) + 'px ' + MONO;
+    if (equipped){ ctx.fillStyle = '#9ad06f'; ctx.fillText('EQUIPPED', x + cwid - 8*K, y + chgt - 24*K); }
+    else if (owned){ ctx.fillStyle = '#8fb6ff'; ctx.fillText('OWNED', x + cwid - 8*K, y + chgt - 24*K); }
+    else {
+      ctx.fillStyle = SAVE.coins >= charPrice(c) ? '#ffd479' : 'rgba(200,150,120,0.75)';
+      ctx.fillText(num(charPrice(c)) + ' C', x + cwid - 8*K, y + chgt - 24*K);
+    }
+    ctx.textAlign = 'center';
+  }
+  /* pager */
+  ctx.font = '700 ' + Math.round(9*K) + 'px ' + MONO;
+  ctx.fillStyle = 'rgba(170,190,225,0.85)';
+  ctx.fillText((f.page + 1) + ' / ' + pages + '   ·   ' + list.length + ' SHOWN', W/2, H*0.712);
+  drawButtons();
+}
+
 function drawProfile(){
   var g = ctx.createLinearGradient(0, 0, 0, H);
   g.addColorStop(0, '#080b16');
@@ -7839,6 +8038,7 @@ function draw(){
   if (G.state === 'title') drawTitle();
   else if (G.state === 'settings') drawSettings();
   else if (G.state === 'profile') drawProfile();
+  else if (G.state === 'shop') drawShop();
   else if (G.state === 'pause') drawPause();
   else if (G.state === 'win') drawWin();
   else if (G.state === 'endlessover') drawEndlessOver();
@@ -8301,6 +8501,7 @@ if (Q.get('debug')){
     streakKill:streakKill, drawCallout:drawCallout, STREAK_TIERS:STREAK_TIERS, STREAK_WINDOW:STREAK_WINDOW,
     PLAYERS:PLAYERS, PLAYER_BY_ID:PLAYER_BY_ID, playerChar:playerChar, applyChar:applyChar, perkDmgMul:perkDmgMul,
     zombieVoice:zombieVoice, voiceAtten:voiceAtten, VOICES:VOICES,
+    drawShop:drawShop, shopList:shopList, shopFilt:shopFilt, buyChar:buyChar, equipChar:equipChar, ownsChar:ownsChar,
     navDebug:function(){ return { surfs:NAV.surfs ? NAV.surfs.length : 0, dist:NAV.dist,
       trans:NAV.trans ? NAV.trans.map(function(a){ return a.length; }) : [] }; },
     quitArm:function(){ return quitArm; } };
