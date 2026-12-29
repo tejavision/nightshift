@@ -7230,6 +7230,56 @@ var CUE_THROW = ['rgba(255,190,90,0.95)',  'rgba(255,150,40,0.85)', 'rgba(255,23
 var CUE_SPIT  = ['rgba(190,240,120,0.95)', 'rgba(150,220,60,0.85)', 'rgba(232,255,200,0.95)'];
 var CUE_BOSS  = ['rgba(255,120,190,0.95)', 'rgba(255,80,160,0.85)', 'rgba(255,214,236,0.95)'];
 
+
+/* CYCLE 146 (fix 17): nothing said where the enemies are when they are off the
+   screen. The arrival marks (cycle 114) only last most of a second at the spot
+   an enemy comes in, and the edge chevrons that do exist are for a ranged
+   attack already charging. With the crowd now climbing decks, a body can come
+   at him from above and behind with nothing on screen to say so. This puts a
+   small dim chevron at the edge for every enemy within half a screen of the
+   view, in the enemy's own colour, and the charging-attack cue still draws on
+   top of it. */
+function drawEnemyEdges(){
+  G.edgeMarks = 0;
+  if (!G.zombies || !G.zombies.length) return;
+  var shown = 0, used = [];
+  for (var i = 0; i < G.zombies.length && shown < 6; i++){
+    var z = G.zombies[i];
+    if (z.dying) continue;
+    var sx = z.x - G.camX;
+    if (sx > -18*K && sx < W + 18*K) continue;          /* on screen: it speaks for itself */
+    if (sx <= -500*K || sx >= W + 500*K) continue;      /* too far to be worth a mark */
+    var y = Math.max(H*0.17, Math.min(H*0.80, z.y - z.h*0.5));
+    /* stack marks that would sit on top of each other, so a crowd behind him
+       reads as a crowd and not as one chevron */
+    var guard = 0;
+    while (guard++ < 8){
+      var hit = false;
+      for (var u = 0; u < used.length; u++) if (Math.abs(used[u] - y) < 13*K){ y += 13*K; hit = true; break; }
+      if (!hit) break;
+    }
+    if (y > H*0.86) continue;
+    used.push(y);
+    var col = z.boss ? ['rgba(196,150,255,0.68)', 'rgba(120,70,190,0.85)']
+                     : ['rgba(160,190,235,0.45)', 'rgba(95,130,190,0.7)'];
+    /* inset from the arrival marks (which sit at 14K for their first second),
+       so the two never read as one thing */
+    var m = 5*K, sz = (z.boss ? 9 : 6.5)*K;
+    ctx.save();
+    ctx.fillStyle = col[0];
+    ctx.shadowColor = col[1];
+    ctx.shadowBlur = 6*K;
+    ctx.beginPath();
+    if (sx <= 0){ ctx.moveTo(m, y - sz); ctx.lineTo(m + sz*1.1, y); ctx.lineTo(m, y + sz); }
+    else { ctx.moveTo(W - m, y - sz); ctx.lineTo(W - m - sz*1.1, y); ctx.lineTo(W - m, y + sz); }
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+    shown++;
+  }
+  G.edgeMarks = shown;
+}
+
 function drawOffscreenFire(){
   for (var i = 0; i < G.zombies.length; i++){
     var z = G.zombies[i];
@@ -7294,6 +7344,7 @@ function draw(){
   drawParts();
   ctx.restore();
   drawForeground();
+  drawEnemyEdges();
   drawOffscreenFire();
   ctx.restore();
 
@@ -7781,7 +7832,7 @@ if (Q.get('debug')){
     safeTop:function(){ return SAFE_TOP; }, setSafeTop:function(v){ SAFE_TOP = v; }, jumpBtnRect:jumpBtnRect,
     tryJumpButton:tryJumpButton, hitButton:hitButton, migrateSave:migrateSave,
     clamp:clamp, groundUnder:groundUnder, solids:solids, K:function(){ return K; },
-    navRoute:navRoute, navUpdate:navUpdate, navSurfaceOf:navSurfaceOf,
+    navRoute:navRoute, navUpdate:navUpdate, navSurfaceOf:navSurfaceOf, drawEnemyEdges:drawEnemyEdges,
     navDebug:function(){ return { surfs:NAV.surfs ? NAV.surfs.length : 0, dist:NAV.dist,
       trans:NAV.trans ? NAV.trans.map(function(a){ return a.length; }) : [] }; },
     quitArm:function(){ return quitArm; } };
