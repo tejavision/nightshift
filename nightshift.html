@@ -42,6 +42,14 @@ function measureSafeTop(){
 var ctx = canvas.getContext('2d', {alpha:false});
 
 var MONO = 'ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace';
+/* CYCLE 149 (fix 59): every word in the game - title, banners, card headings,
+   HUD labels - was set in the same monospace face, so nothing looked like a
+   heading and nothing looked like a readout. Headings now use a condensed
+   display stack (Android's own sans-serif-condensed first, then the desktop
+   equivalents), and the monospace face is kept for numbers, labels and the HUD,
+   where even spacing is what makes them readable. No font file is embedded, so
+   nothing is added to the download. */
+var DISPLAY = 'sans-serif-condensed, "Roboto Condensed", "Arial Narrow", "Liberation Sans Narrow", "DejaVu Sans Condensed", sans-serif';
 var SANS = '-apple-system, "Segoe UI", Roboto, "Helvetica Neue", "DejaVu Sans", Arial, sans-serif';
 
 var W = 1, H = 1, DPR = 1, K = 1, CS = 1;
@@ -1306,7 +1314,10 @@ var G = {
 
 /* ---------- saved profile: survives the app being closed ---------- */
 /* CYCLE 126 (fix 67): shown on the title screen */
-var GAME_VER = '1.0.2';
+/* CYCLE 149: the stamp on the title read 1.0.2 while the Play build was 1.0.3,
+   so the one place he could check the version was lying. Bump this with every
+   delivery, in the same step that builds the bundle. */
+var GAME_VER = '1.0.3';
 var SAVE = { best:0, bestLevel:1, coins:0, gems:0, kills:0, runs:0, tutorial:0, progress:1, unlocked:{}, endlessBest:0, dynTut:{}, levelBest:{} };
 /* CYCLE 138 (fix 51): the save file had no version, so a build that added a
    field had no way to tell an old file from a new one and no place to put a
@@ -6384,7 +6395,7 @@ function drawBanner(){
   ctx.textBaseline = 'middle';
   if (G.waveBanner > 0){
     ctx.globalAlpha = Math.min(1, G.waveBanner/0.5);
-    ctx.font = '800 ' + Math.round(28*K) + 'px ' + MONO;
+    ctx.font = '800 ' + Math.round(28*K) + 'px ' + DISPLAY;
     ctx.fillStyle = '#eaf1ff';
     spacedText('LEVEL ' + G.wave, W/2, H*0.30, 4*K);
     ctx.font = '600 ' + Math.round(10*K) + 'px ' + MONO;
@@ -6888,7 +6899,7 @@ function drawMenuScene(){
   ctx.textBaseline = 'middle';
 
   ctx.save();
-  ctx.font = '800 ' + Math.round(Math.min(46*K, W*0.12)) + 'px ' + SANS;
+  ctx.font = '800 ' + Math.round(Math.min(46*K, W*0.12)) + 'px ' + DISPLAY;
   var g = ctx.createLinearGradient(cx - W*0.34, 0, cx + W*0.34, 0);
   g.addColorStop(0, '#8fb6ff');
   g.addColorStop(0.5, '#eef4ff');
@@ -7059,7 +7070,7 @@ function drawSettings(){
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = '800 ' + Math.round(20*K) + 'px ' + MONO;
+  ctx.font = '800 ' + Math.round(20*K) + 'px ' + DISPLAY;
   ctx.fillStyle = '#eaf1ff';
   spacedText('SETTINGS', W/2, H*0.28, 4.5*K);
   ctx.fillStyle = 'rgba(130,165,255,0.32)';
@@ -7140,7 +7151,7 @@ function drawOver(){
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
-  ctx.font = '800 ' + Math.round(26*K) + 'px ' + MONO;
+  ctx.font = '800 ' + Math.round(26*K) + 'px ' + DISPLAY;
   ctx.fillStyle = '#ff6bd0';
   spacedText('YOU DIED', cx, H*0.315, 6*K);
 
@@ -7218,7 +7229,7 @@ function drawProfile(){
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = '800 ' + Math.round(20*K) + 'px ' + MONO;
+  ctx.font = '800 ' + Math.round(20*K) + 'px ' + DISPLAY;
   ctx.fillStyle = '#eaf1ff';
   spacedText('PROFILE', W/2, H*0.16, 4.5*K);
   /* CYCLE 126 (fix 68): the game had no line anywhere saying who made it */
@@ -7287,7 +7298,7 @@ function drawEndlessOver(){
      tinted amber for a timeout and violet for a death. */
   scoreCard(H*0.268, H*0.618, G.endlessByDeath ? 'rgba(255,107,208,0.5)' : 'rgba(255,179,71,0.5)');
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.font = '800 ' + Math.round(22*K) + 'px ' + MONO;
+  ctx.font = '800 ' + Math.round(22*K) + 'px ' + DISPLAY;
   ctx.fillStyle = G.endlessByDeath ? '#ff6bd0' : '#ffb347';
   spacedText(G.endlessByDeath ? 'ENDLESS OVER' : 'TIME UP', cx, H*0.315, 4.2*K);
   ctx.font = '800 ' + Math.round(Math.min(62*K, W*0.19)) + 'px ' + MONO;
@@ -7321,7 +7332,7 @@ function drawWin(){
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
-  ctx.font = '800 ' + Math.round(22*K) + 'px ' + MONO;
+  ctx.font = '800 ' + Math.round(22*K) + 'px ' + DISPLAY;
   var g = ctx.createLinearGradient(cx - W*0.34, 0, cx + W*0.34, 0);
   g.addColorStop(0, '#9ad06f');
   g.addColorStop(0.5, '#eaf1ff');
