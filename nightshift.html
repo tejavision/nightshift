@@ -1288,7 +1288,7 @@ function zombieFrame(type, qw, ql, qt, qs, qc, qp, qwd, qz){
 var LEVEL_MAX = 20;
 /* PORT cycle 13: NEW RUN sits right under CONTINUE and wiped the saved level on
    a single tap. It arms on the first tap and only resets on a second one. */
-var newrunArm = 0;
+var newrunArm = 0, quitArm = 0;
 
 var G = {
   state:'title', t:0, anim:0, hitStop:0, fade:0,
@@ -1308,14 +1308,38 @@ var G = {
 /* CYCLE 126 (fix 67): shown on the title screen */
 var GAME_VER = '1.0.2';
 var SAVE = { best:0, bestLevel:1, coins:0, gems:0, kills:0, runs:0, tutorial:0, progress:1, unlocked:{}, endlessBest:0, dynTut:{}, levelBest:{} };
+/* CYCLE 138 (fix 51): the save file had no version, so a build that added a
+   field had no way to tell an old file from a new one and no place to put a
+   migration. v1 is the current shape; anything older gets the fields it is
+   missing and is stamped. */
+var SAVE_VERSION = 1;
+function migrateSave(o){
+  if (!o || typeof o !== 'object') return o;
+  var v = o.v || 0;
+  if (v < 1){
+    /* fields added after the first release */
+    if (!o.levelBest || typeof o.levelBest !== 'object') o.levelBest = {};
+    if (typeof o.shots !== 'number') o.shots = 0;
+    if (typeof o.hits !== 'number') o.hits = 0;
+    if (typeof o.secs !== 'number') o.secs = 0;
+    if (typeof o.endlessBest !== 'number') o.endlessBest = 0;
+    if (!o.unlocked || typeof o.unlocked !== 'object') o.unlocked = {};
+    if (!o.dynTut || typeof o.dynTut !== 'object') o.dynTut = {};
+    v = 1;
+  }
+  o.v = v;
+  return o;
+}
+
 function loadSave(){
   try {
     var raw = localStorage.getItem('nightshift.save');
     if (raw){
-      var o = JSON.parse(raw);
+      var o = migrateSave(JSON.parse(raw));
       for (var k in SAVE){ if (o[k] !== undefined && o[k] !== null) SAVE[k] = o[k]; }
     }
   } catch(e) {}
+  SAVE.v = SAVE_VERSION;
   try {
     var b = parseInt(localStorage.getItem('nightshift.best') || '0', 10) || 0;
     if (b > SAVE.best) SAVE.best = b;
@@ -4151,6 +4175,7 @@ function update(dt){
   if (G.state === 'title'){
     /* the NEW RUN arm times out, so a stray tap does not leave a live button */
     if (newrunArm > 0) newrunArm = Math.max(0, newrunArm - dt);
+    if (quitArm > 0) quitArm = Math.max(0, quitArm - dt);
     return;
   }
   if (G.state === 'over'){
@@ -5195,6 +5220,16 @@ function drawForeground(){
   vg.addColorStop(1, 'rgba(1,2,4,0.72)');
   ctx.fillStyle = vg;
   ctx.fillRect(0, H - 96*K, W, 96*K);
+  /* CYCLE 139 (fix 85): everything behind him moves with the camera and the
+     floor closes the frame flat, so there was no depth in front of him. Two
+     dark bars slide at 0.4x of the camera, which reads as foreground without
+     ever covering the fight. */
+  var px2 = (G.player ? G.player.x : W/2);
+  var par = px2*0.4;
+  ctx.fillStyle = 'rgba(2,3,6,0.55)';
+  var barY = H*0.86;
+  ctx.fillRect(-((par*0.35) % (W*0.9)), barY, W*0.62, 4*K);
+  ctx.fillRect(W*0.55 - ((par*0.35) % (W*0.9)), barY + 9*K, W*0.5, 3*K);
   /* one thin lit edge so the frame closes cleanly */
   ctx.fillStyle = A.edge2;
   ctx.globalAlpha = 0.12;
@@ -5718,7 +5753,18 @@ function drawHUD(){
 
   ctx.font = '600 ' + Math.round(8.5*K) + 'px ' + MONO;
   ctx.fillStyle = 'rgba(158,182,226,0.74)';
-  ctx.fillText('JET', bx, 47*K);
+  /* CYCLE 137 (fix 62): the word JET sat where the other bars have a glyph */
+  (function(){
+    var fx = bx + 4*K, fy = 47*K;
+    ctx.beginPath();
+    ctx.moveTo(fx, fy - 4.5*K);
+    ctx.quadraticCurveTo(fx + 3.4*K, fy - 0.5*K, fx + 1.6*K, fy + 3.6*K);
+    ctx.quadraticCurveTo(fx + 0.6*K, fy + 5.2*K, fx - 0.6*K, fy + 3.2*K);
+    ctx.quadraticCurveTo(fx - 2.6*K, fy + 0.6*K, fx, fy - 4.5*K);
+    ctx.closePath();
+    ctx.fillStyle = p.fuel > 20 ? 'rgba(162,89,255,0.95)' : 'rgba(255,179,71,0.95)';
+    ctx.fill();
+  })();
   ctx.fillStyle = 'rgba(255,255,255,0.10)';
   ctx.fillRect(bx + 24*K, 45*K, bw - 24*K, 5*K);
   ctx.fillStyle = p.fuel > 20 ? '#a259ff' : '#ffb347';
@@ -6196,7 +6242,7 @@ function uiButtons(){
     if (canHeal){
       list.push({ id:'heal', label:'HEAL 25  ·  30 COINS', x:W/2-108*K, y:H*0.42+160*K, w:216*K, h:42*K });
     }
-    list.push({ id:'quit', label:'QUIT TO MENU', x:W/2-108*K, y:H*0.42+(canHeal ? 210 : 160)*K, w:216*K, h:42*K });
+    list.push({ id:'quit', label: quitArm > 0 ? 'CONFIRM QUIT' : 'QUIT TO MENU', x:W/2-108*K, y:H*0.42+(canHeal ? 210 : 160)*K, w:216*K, h:42*K });
   } else if (G.state === 'play'){
     list.push({ id:'pause', label:'', x:W-46*K, y:10*K + SAFE_TOP, w:36*K, h:32*K });
     if (G.settings.jumpBtn) list.push(jumpBtnRect());
@@ -6254,6 +6300,7 @@ function doButton(id){
   audioInit();
   sfxUi();
   if (id !== 'newrun') newrunArm = 0;
+  if (id !== 'quit') quitArm = 0;
   if (id === 'play'){ G.mode = 'campaign'; startGame(1); return; }
   if (id === 'continue'){ G.mode = 'campaign'; startGame(SAVE.progress || 1); return; }
   if (id === 'endless'){ startEndless(); return; }
@@ -6349,6 +6396,9 @@ function doButton(id){
   }
   if (id === 'resume'){ G.state = 'play'; return; }
   if (id === 'quit'){
+    /* CYCLE 138 (fix 53): QUIT sits directly under SOUND on the pause screen and
+       ends the run on one tap. A live run now asks first. */
+    if ((G.state === 'pause' || G.state === 'play') && quitArm <= 0){ quitArm = 3; return; }
     /* quitting a live run banks it the way dying does. The level he reached is
        already saved, so the coins, kills and best score he earned on the way
        were the only thing still going in the bin. Guarded on a live run so the
@@ -7050,7 +7100,15 @@ canvas.addEventListener('pointerdown', function(e){
   if (G.state !== 'play') return;
 
   /* cycle 97: the level-end reward panel is tap to continue, anywhere */
-  if (G.waveBreakT > 0 && G.zombies.length === 0){ G.waveBreakT = 0.02; return; }
+  if (G.waveBreakT > 0 && G.zombies.length === 0){
+    /* CYCLE 137 (fix 55): anywhere meant a thumb still firing skipped the
+       payout before it was read. It has to be a tap on the panel itself, and
+       after two and a half seconds any tap still works so nobody is stuck. */
+    var RPC = rewardPanel();
+    var onPanel = p.x > RPC.rx && p.x < RPC.rx + RPC.rw && p.y > RPC.ry && p.y < RPC.ry + RPC.rh;
+    if (onPanel || G.waveBreakT < 2.0) G.waveBreakT = 0.02;
+    return;
+  }
 
   if (e.pointerType === 'mouse'){
     G.in.mouse.x = p.x; G.in.mouse.y = p.y;
@@ -7457,7 +7515,8 @@ if (Q.get('debug')){
     aimAssist:aimAssist, noteLevelBest:noteLevelBest, startEndless:startEndless, deathSplit:deathSplit,
     die:die, hurtPlayer:hurtPlayer, killerHint:killerHint, stickForX:stickForX, chargeClear:chargeClear,
     safeTop:function(){ return SAFE_TOP; }, setSafeTop:function(v){ SAFE_TOP = v; }, jumpBtnRect:jumpBtnRect,
-    tryJumpButton:tryJumpButton, hitButton:hitButton };
+    tryJumpButton:tryJumpButton, hitButton:hitButton, migrateSave:migrateSave,
+    quitArm:function(){ return quitArm; } };
 }
 if (SHEET){
   drawSheet();
