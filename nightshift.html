@@ -3025,12 +3025,19 @@ function enemyTouch(z){
 
 function enemyChase(z, dt, dx, spMul, noContact, i){
   var sp = z.speed * (spMul === undefined ? 1 : spMul);
-  if (Math.abs(dx) > 6*K) z.vx = z.dir * sp; else z.vx = 0;
-  if (z.onGround && z.jumpT <= 0 && G.player.y < z.y - 34*K && Math.abs(dx) < 320*K){
-    var need = Math.sqrt(2*GRAV*(z.y - G.player.y + 50*K));
-    z.vy = -Math.min(need, 900*K);
-    z.jumpT = 1.4;
-    z.onGround = false;
+  /* CYCLE 145: the four types that move through here (burrower, ripper,
+     widow, phantom) walked at his x like everything else, so they stayed on
+     the floor when he stood on a deck. They follow the same deck graph now.
+     A zero speed means the caller is holding it still on purpose (the ripper's
+     wind-up), and that is left alone. */
+  if (!(sp > 0.5 && navMove(z, dt, sp))){
+    if (Math.abs(dx) > 6*K) z.vx = z.dir * sp; else z.vx = 0;
+    if (z.onGround && z.jumpT <= 0 && G.player.y < z.y - 34*K && Math.abs(dx) < 320*K){
+      var need = Math.sqrt(2*GRAV*(z.y - G.player.y + 50*K));
+      z.vy = -Math.min(need, 900*K);
+      z.jumpT = 1.4;
+      z.onGround = false;
+    }
   }
   if (z.vx !== 0) z.walk += dt * (1.5 + Math.abs(z.vx)/(140*K));
   moveX(z, z.w, z.h, dt);
@@ -3453,6 +3460,50 @@ function navRoute(z){
   return { direct:false, t:opts[nearIdx] };
 }
 
+
+/* the shared mover for a routed body: sets vx, and starts a hop when it has
+   reached the launch point. Returns false when there is no route to follow, so
+   the caller can fall back to its own straight-line chase. */
+function navMove(z, dt, sp){
+  var route = (!z.onGround && z.navTgt) ? { direct:false, t:z.navTgt } : navRoute(z);
+  if (z.onGround) z.navTgt = null;
+  if (!route || route.direct) return false;
+  var nt = route.t, dg = nt.px - z.x;
+  if (!z.onGround){
+    /* in the air it flies the landing spot, not the launch point: steering to
+       the edge it left is what kept it bouncing on the same pixel. It only
+       moves across once its feet are above the deck top, otherwise it just
+       butts the side of the deck it is trying to climb. */
+    var va = Math.max(z.speed*3.2, 240*K);
+    var cleared = (nt.ty === undefined) || (z.y <= nt.ty + 2*K);
+    if (cleared){
+      var wide = Math.max(va, 430*K);
+      z.vx = clamp((nt.lx - z.x)*5.0, -wide, wide);
+    } else {
+      z.vx = clamp((nt.lx - z.x)*1.0, -70*K, 70*K);
+    }
+    if (Math.abs(z.vx) > 1) z.dir = z.vx > 0 ? 1 : -1;
+  } else if (Math.abs(dg) > 7*K){
+    z.vx = (dg > 0 ? 1 : -1) * sp;
+    z.dir = z.vx > 0 ? 1 : -1;
+  } else {
+    z.vx = 0;
+  }
+  if (z.onGround && nt.jump && z.jumpT <= 0 && Math.abs(dg) < 8*K){
+    /* the hop is aimed, not guessed: the launch speed is whatever crosses the
+       gap in the time the body spends above deck height */
+    var tUp = nt.tUp || Math.sqrt(2*(nt.dy + 90*K)/GRAV);
+    z.vy = -Math.min(GRAV*tUp, 1120*K);
+    z.jumpT = 1.0;
+    z.onGround = false;
+    z.navTgt = nt;
+    var vmax = Math.max(z.speed*3.2, 240*K);
+    z.vx = clamp((nt.lx - z.x)/tUp, -vmax, vmax);
+    if (Math.random() < 0.3) sfxLeap();
+  }
+  return true;
+}
+
 function updateZombies(dt){
   /* An enemy left far behind is picked up and put back in at the edge of the
      view, so a wave can never be stranded behind him: walking forward keeps
@@ -3639,43 +3690,7 @@ function updateZombies(dt){
 
     var sp = stop ? 0 : z.speed;
     /* CYCLE 143: follow the deck graph rather than walking at his x */
-    var route = (!z.onGround && z.navTgt) ? { direct:false, t:z.navTgt } : navRoute(z);
-    if (z.onGround) z.navTgt = null;
-    if (route && !route.direct){
-      var nt = route.t, dg = nt.px - z.x;
-      if (!z.onGround){
-        /* in the air it flies the landing spot, not the launch point: steering
-           to the edge it left is what kept it bouncing on the same pixel. It
-           only moves across once its feet are above the deck top, otherwise it
-           just butts the side of the deck it is trying to climb. */
-        var va = Math.max(z.speed*3.2, 240*K);
-        var cleared = (nt.ty === undefined) || (z.y <= nt.ty + 2*K);
-        if (cleared){
-          var wide = Math.max(va, 430*K);
-          z.vx = clamp((nt.lx - z.x)*5.0, -wide, wide);
-        } else {
-          z.vx = clamp((nt.lx - z.x)*1.0, -70*K, 70*K);
-        }
-        if (Math.abs(z.vx) > 1) z.dir = z.vx > 0 ? 1 : -1;
-      } else if (Math.abs(dg) > 7*K){
-        z.vx = (dg > 0 ? 1 : -1) * sp;
-        z.dir = z.vx > 0 ? 1 : -1;
-      } else {
-        z.vx = 0;
-      }
-      if (z.onGround && nt.jump && z.jumpT <= 0 && Math.abs(dg) < 8*K){
-        /* the hop is aimed, not guessed: the launch speed is whatever crosses
-           the gap in the time the body spends above deck height */
-        var tUp = nt.tUp || Math.sqrt(2*(nt.dy + 90*K)/GRAV);
-        z.vy = -Math.min(GRAV*tUp, 1120*K);
-        z.jumpT = 1.0;
-        z.onGround = false;
-        z.navTgt = nt;
-        var vmax = Math.max(z.speed*3.2, 240*K);
-        z.vx = clamp((nt.lx - z.x)/tUp, -vmax, vmax);
-        if (Math.random() < 0.3) sfxLeap();
-      }
-    } else {
+    if (!navMove(z, dt, sp)){
       /* CYCLE 144: on his deck they come at him from their own angle - wide
          while there is room, closing in as they arrive - instead of every one
          of them walking the same line to his feet */
