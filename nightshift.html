@@ -3018,14 +3018,23 @@ function updatePlayer(dt){
   p.thrust = false;
   if (wantJet && p.fuel > 0){
     p.jetT = (p.jetT || 0) + dt;
-    p.vy -= 2900*K*dt;
+    /* CYCLE 151: he said the jet could not hold him up ("even increase the jet
+       pack power, it's decreasing easily"). Measured first: a full tank was
+       2.37 seconds of burn, the climb topped out at 370px/s, and holding a
+       height still sank 70px before the tank ran dry. Three changes: more
+       thrust (2900 -> 3500 against 1950 gravity, so 1550 of net lift), a
+       higher ceiling on the rise (410 -> 480px/s), and a cheaper hover - while
+       the jet is holding him level it burns 18/s instead of 26/s, so staying
+       up costs less than climbing. */
+    p.vy -= 3500*K*dt;
     /* CYCLE 82: the climb hit its top speed in the first tenth of a second, so
        the jet was either off or at full bore. The top of the rise now builds
        over the first third of a second: a tap is a small lift, a hold is the
        full climb, and the jet speed is his to control. */
-    var cap = (200 + 210*Math.min(1, p.jetT/0.30))*K;
+    var cap = (220 + 260*Math.min(1, p.jetT/0.30))*K;
     if (p.vy < -cap) p.vy = -cap;
-    p.fuel = Math.max(0, p.fuel - 42*dt);
+    var holding = Math.abs(p.vy) < 60*K;
+    p.fuel = Math.max(0, p.fuel - (holding ? 18 : 26)*dt);
     p.thrust = true;
     p.glideT = 0;
     if (Math.random() < 0.7){
@@ -3035,21 +3044,26 @@ function updatePlayer(dt){
         col: Math.random()<0.5 ? 'rgba(190,220,255,0.9)' : 'rgba(162,89,255,0.85)', grav:0.3 });
     }
   } else if (!wantJet){
-    p.fuel = Math.min(100, p.fuel + (p.onGround ? 34 : 20)*dt);
+    p.fuel = Math.min(100, p.fuel + (p.onGround ? 40 : 26)*dt);
   }
+  /* CYCLE 151: an empty tank used to cut the jet dead, so the moment it ran dry
+     he dropped like a stone with the button still held. Holding it now gives a
+     sputtering descent - the pack still pushes, just not enough to climb - so
+     running dry reads as losing power, not as being switched off. */
+  if (wantJet && p.fuel <= 0 && p.vy > 320*K && !p.onGround) p.vy = 320*K;
   if (!p.thrust) p.jetT = Math.max(0, (p.jetT || 0) - dt*3);
   /* CYCLE 82: letting go of the jet dropped him like a stone the same frame,
      and a held run out of fuel did the same. Letting go now starts a short
      glide - a quarter of gravity and a slow fall - so the release is a float
      down instead of a fall. */
-  if (wasThrust && !p.thrust && !p.onGround && p.vy < 40*K) p.glideT = 0.50;
+  if (wasThrust && !p.thrust && !p.onGround && p.vy < 40*K) p.glideT = 0.80;
   if (p.glideT > 0){
     p.glideT = Math.max(0, p.glideT - dt);
     if (p.onGround || p.thrust) p.glideT = 0;
   }
   /* the glide only softens the way down; letting go still ends the climb at
      the same rate it always did, so the jet answers the thumb */
-  p.gravMul = (p.glideT > 0 && p.vy > 0) ? 0.28 : 1;
+  p.gravMul = (p.glideT > 0 && p.vy > 0) ? 0.30 : 1;
   /* CYCLE 83: the glide worked but said nothing - he eased down with no flame,
      no puff, nothing on screen to show the jet was still holding him, which
      reads as the game dropping him slowly by accident. Now the vents keep
