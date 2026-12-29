@@ -7158,6 +7158,11 @@ function drawEndlessOver(){
   ctx.fillStyle = 'rgba(5,6,10,0.80)';
   ctx.fillRect(0, 0, W, H);
   var cx = W/2;
+  /* CYCLE 147 (fix 98): the endless card was a flat scrim with text floating on
+     it while the death card and the win card both sat in a panel - two screens
+     for the same job that did not look related. It uses the same panel now,
+     tinted amber for a timeout and violet for a death. */
+  scoreCard(H*0.268, H*0.618, G.endlessByDeath ? 'rgba(255,107,208,0.5)' : 'rgba(255,179,71,0.5)');
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.font = '800 ' + Math.round(22*K) + 'px ' + MONO;
   ctx.fillStyle = G.endlessByDeath ? '#ff6bd0' : '#ffb347';
@@ -7181,7 +7186,7 @@ function drawEndlessOver(){
   }
   ctx.fillStyle = 'rgba(158,182,226,0.76)';
   ctx.font = '600 ' + Math.round(9*K) + 'px ' + MONO;
-  spacedText('NINETY SECONDS, ONE THUMB', cx, H*0.56, 2.2*K);
+  spacedText('NINETY SECONDS, ONE THUMB', cx, H*0.573, 2.2*K);
   drawButtons();
 }
 
