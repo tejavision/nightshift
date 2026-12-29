@@ -1435,8 +1435,11 @@ function buildCodeBox(){
   if (codeBox) return codeBox;
   var d = document.createElement('div');
   d.id = 'codebox';
+  /* CYCLE 150: a phone keyboard covers the bottom half of the screen, so the
+     overlay scrolls and the panel is not pinned to the bottom of it */
   d.style.cssText = 'position:fixed;left:0;top:0;right:0;bottom:0;display:none;' +
     'background:rgba(4,6,12,0.92);z-index:20;padding:18px;box-sizing:border-box;' +
+    'overflow-y:auto;-webkit-overflow-scrolling:touch;' +
     'font-family:' + MONO.replace(/"/g, "'") + ';color:#eaf1ff;';
   d.innerHTML =
     '<div style="max-width:520px;margin:6vh auto 0;background:#0b1020;border:1px solid rgba(120,160,255,0.25);' +
@@ -1449,7 +1452,9 @@ function buildCodeBox(){
         'background:#05070e;color:#eaf1ff;border:1px solid rgba(120,160,255,0.25);border-radius:8px;' +
         'padding:8px;font-family:inherit;font-size:12px;word-break:break-all;"></textarea>' +
       '<div id="codeboxMsg" style="font-size:11px;min-height:16px;margin:8px 0;color:#ffb347;"></div>' +
-      '<div style="display:flex;gap:10px;">' +
+      '<div style="display:flex;gap:8px;">' +
+        '<button id="codeboxCopy" style="flex:1;padding:12px;border-radius:10px;border:0;background:#9ad06f;' +
+          'color:#08110a;font-family:inherit;font-size:12px;letter-spacing:2px;">COPY</button>' +
         '<button id="codeboxLoad" style="flex:1;padding:12px;border-radius:10px;border:0;background:#2b6cff;' +
           'color:#fff;font-family:inherit;font-size:12px;letter-spacing:2px;">LOAD CODE</button>' +
         '<button id="codeboxClose" style="flex:1;padding:12px;border-radius:10px;border:1px solid rgba(120,160,255,0.35);' +
@@ -1459,6 +1464,29 @@ function buildCodeBox(){
   document.body.appendChild(d);
   d.addEventListener('pointerdown', function(ev){ ev.stopPropagation(); });
   d.querySelector('#codeboxClose').addEventListener('click', function(){ closeCodeBox(); });
+  /* CYCLE 150: long-press, select all, copy is a fiddly way to move a 112
+     character string on a phone. One button, with a manual fallback when the
+     clipboard is refused (a WebView can refuse it, and a file:// page has no
+     secure context). */
+  d.querySelector('#codeboxCopy').addEventListener('click', function(){
+    var ta = d.querySelector('#codeboxText'), msg = d.querySelector('#codeboxMsg');
+    var said = function(ok){
+      msg.style.color = ok ? '#9ad06f' : '#ffb347';
+      msg.textContent = ok ? 'COPIED  ·  PASTE IT SOMEWHERE SAFE' : 'COPY REFUSED  ·  LONG-PRESS THE CODE AND COPY IT';
+    };
+    var legacy = function(){
+      var ok = false;
+      try { ta.focus(); ta.select(); ok = document.execCommand('copy'); } catch (e){ ok = false; }
+      said(!!ok);
+    };
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText){
+        navigator.clipboard.writeText(ta.value).then(function(){ said(true); }, legacy);
+        return;
+      }
+    } catch (e){}
+    legacy();
+  });
   d.querySelector('#codeboxLoad').addEventListener('click', function(){
     var ta = d.querySelector('#codeboxText'), msg = d.querySelector('#codeboxMsg');
     var bad = loadSaveCode(ta.value);
@@ -1478,7 +1506,10 @@ function openCodeBox(withCode){
   d.querySelector('#codeboxMsg').style.color = '#ffb347';
   var ta = d.querySelector('#codeboxText');
   ta.value = withCode ? saveCode() : '';
-  ta.focus(); ta.select();
+  /* the code is already selected, and the field is not focused on open: on a
+     phone focusing it throws the keyboard up over the panel before he has read
+     anything, and tapping COPY or LOAD does not need it */
+  try { ta.setSelectionRange(0, ta.value.length); ta.blur(); } catch (e){}
   G.codeOpen = true;
 }
 function closeCodeBox(){
