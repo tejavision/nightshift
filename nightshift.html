@@ -3267,6 +3267,156 @@ function deathSplit(z){
   }
 }
 
+
+/* =====================  CYCLE 143: the level has a shape  =====================
+   Measured before this change: with the player on the highest deck of level 8,
+   eight runners all finished inside a 12px band directly under him and not one
+   of them ever stood on his deck. Every one of them steered at his x and jumped
+   at his y; his deck was several decks up, so every jump fell short and the
+   crowd piled up again at the same spot. The game had no idea the level had a
+   shape at all.
+
+   Now each level's decks become a small graph: a deck links to another deck if
+   a body can drop off its edge onto it, or jump up onto it from beside it. A
+   zombie follows that graph - walk to the edge the route uses, hop, land,
+   repeat - and only chases straight at him when it is already on his deck.
+
+   Cost: the graph is 20-odd nodes and is rebuilt at most twice a second, the
+   route to him is one breadth-first pass over it, and a zombie's share is a
+   walk over its own four-odd exits. No per-frame search, no path cache. */
+var NAV = { built:-1, clock:0, surfs:null, trans:null, dist:null, psurf:-2 };
+
+function navSurfaces(){
+  var out = [], i;
+  for (i = 0; i < G.platforms.length; i++){
+    var p = G.platforms[i];
+    /* a deck that is currently gone is not a place to stand or to aim at */
+    if (p.kind && (p.st === 'off' || p.st === 'back') && (p.kind === 'break' || p.kind === 'boom')) continue;
+    out.push({ id:i, x0:p.x + (p.dx || 0), x1:p.x + (p.dx || 0) + p.w, y:p.y + (p.dy || 0) });
+  }
+  out.push({ id:-1, x0:-60, x1:G.worldW + 60, y:G.groundY });   /* the street */
+  return out;
+}
+
+/* the deck a body at (x,y) is standing on, or the highest one under it */
+function navSurfaceOf(x, y, surfs){
+  var best = -1, by = 1e9, i;
+  for (i = 0; i < surfs.length; i++){
+    var s = surfs[i];
+    if (x < s.x0 - 6*K || x > s.x1 + 6*K) continue;
+    if (s.y < y - 10*K) continue;
+    if (s.y - y < by){ by = s.y - y; best = i; }
+  }
+  return best;
+}
+
+var NAV_UP = 240*K, NAV_ACROSS = 96*K, NAV_SIDE = 28*K;
+
+function navBuild(){
+  var surfs = navSurfaces(), n = surfs.length, trans = [], i, j, k;
+  for (i = 0; i < n; i++) trans.push([]);
+  for (i = 0; i < n; i++){
+    var A = surfs[i];
+    for (j = 0; j < n; j++){
+      if (i === j) continue;
+      var B = surfs[j];
+      var up = A.y - B.y;
+      if (up > 0){
+        if (up > NAV_UP) continue;
+        var ov = Math.min(A.x1, B.x1) - Math.max(A.x0, B.x0);
+        var gap = ov > 0 ? 0 : -ov;
+        if (gap > NAV_ACROSS) continue;
+        var px, lx;
+        if (ov > 0){
+          /* it has to come at the deck from beside it: jumping from underneath
+             only bangs its head on the underside */
+          if (B.x0 - A.x0 > 20*K){ px = Math.min(B.x0 - NAV_SIDE, A.x1 - 10*K); lx = B.x0 + NAV_SIDE; }
+          else if (A.x1 - B.x1 > 20*K){ px = Math.max(B.x1 + NAV_SIDE, A.x0 + 10*K); lx = B.x1 - NAV_SIDE; }
+          else continue;
+        } else {
+          if (B.x0 >= A.x1){ px = A.x1 - 10*K; lx = B.x0 + 14*K; }
+          else { px = A.x0 + 10*K; lx = B.x1 - 14*K; }
+        }
+        if (px < A.x0 + 4*K || px > A.x1 - 4*K) continue;
+        if (lx < B.x0 + 4*K || lx > B.x1 - 4*K) continue;
+        /* a hop is only real if the body can cross the gap before it falls back
+           below the deck: the time above deck height decides that, so a jump
+           that would land short is not offered as a route at all */
+        /* nothing may hang in the way: a deck between the two stops the body
+           dead, which is exactly what kept a crowd pinned to the floor of
+           level 8 - the route it wanted was through a deck above it */
+        var xa = Math.min(px, lx) - 12*K, xb = Math.max(px, lx) + 12*K, blocked = false, m2;
+        for (m2 = 0; m2 < n; m2++){
+          if (m2 === i || m2 === j) continue;
+          var C2 = surfs[m2];
+          if (C2.y > A.y - 8*K || C2.y < B.y - 8*K) continue;
+          if (C2.x1 > xa && C2.x0 < xb){ blocked = true; break; }
+        }
+        if (blocked) continue;
+        /* it has to be standing clear of the deck before it can hop onto it,
+           and it has to be higher than the deck top before it can move across,
+           so the launch is beside the edge and the hop is mostly vertical */
+        var tUp = Math.sqrt(2*(up + 90*K)/GRAV);
+        if (Math.abs(lx - px) > 430*K*tUp) continue;
+        trans[i].push({ to:j, jump:true, px:px, lx:lx, dy:up, ty:B.y, tUp:tUp });
+      } else {
+        /* dropping: leave over one of this deck's edges and land on whatever is
+           highest underneath that edge - not on a deck two levels down */
+        for (k = 0; k < 2; k++){
+          var ex = k ? A.x1 + 6*K : A.x0 - 6*K;
+          var bi = -1, by = 1e9, m;
+          for (m = 0; m < n; m++){
+            if (m === i) continue;
+            var C = surfs[m];
+            if (ex < C.x0 || ex > C.x1) continue;
+            if (C.y <= A.y + 2*K) continue;
+            if (C.y < by){ by = C.y; bi = m; }
+          }
+          if (bi >= 0) trans[i].push({ to:bi, jump:false, px:ex, lx:ex, dy:0 });
+        }
+      }
+    }
+  }
+  return { surfs:surfs, trans:trans };
+}
+
+/* distances to the player's deck, over the reversed graph, twice a second */
+function navUpdate(dt){
+  NAV.clock += dt;
+  if (NAV.surfs && NAV.clock - NAV.built < 0.5 && NAV.np === G.platforms.length) return;
+  var g = navBuild(), n = g.surfs.length, rev = [], i, k;
+  for (i = 0; i < n; i++) rev.push([]);
+  for (i = 0; i < n; i++) for (k = 0; k < g.trans[i].length; k++) rev[g.trans[i][k].to].push(i);
+  var ps = navSurfaceOf(G.player.x, G.player.y, g.surfs);
+  var dist = new Array(n), q = [], qi = 0;
+  for (i = 0; i < n; i++) dist[i] = -1;
+  if (ps >= 0){ dist[ps] = 0; q.push(ps); }
+  while (qi < q.length){
+    var cur = q[qi++], r = rev[cur];
+    for (k = 0; k < r.length; k++){
+      if (dist[r[k]] < 0){ dist[r[k]] = dist[cur] + 1; q.push(r[k]); }
+    }
+  }
+  NAV.surfs = g.surfs; NAV.trans = g.trans; NAV.dist = dist;
+  NAV.psurf = ps; NAV.built = NAV.clock; NAV.np = G.platforms.length;
+}
+
+/* where this body should head next: straight at him, or to the edge of a hop */
+function navRoute(z){
+  if (!NAV.surfs) return null;
+  var si = navSurfaceOf(z.x, z.y, NAV.surfs);
+  if (si < 0) return null;
+  if (NAV.dist[si] === 0) return { direct:true };
+  var opts = NAV.trans[si], best = null, bd = NAV.dist[si], k;
+  for (k = 0; k < opts.length; k++){
+    var t = opts[k];
+    if (NAV.dist[t.to] < 0) continue;
+    if (NAV.dist[t.to] < bd){ bd = NAV.dist[t.to]; best = t; }
+  }
+  if (!best) return { direct:true };            /* no way through: chase him */
+  return { direct:false, t:best };
+}
+
 function updateZombies(dt){
   /* An enemy left far behind is picked up and put back in at the edge of the
      view, so a wave can never be stranded behind him: walking forward keeps
@@ -3286,6 +3436,7 @@ function updateZombies(dt){
     }
   }
   var p = G.player;
+  navUpdate(dt);
   for (var i = G.zombies.length - 1; i >= 0; i--){
     var z = G.zombies[i];
 
@@ -3451,20 +3602,58 @@ function updateZombies(dt){
     }
 
     var sp = stop ? 0 : z.speed;
-    if (Math.abs(dx) > 6*K) z.vx = z.dir * sp;
-    else z.vx = 0;
-
-    if (z.onGround && p.y < z.y - 34*K && z.jumpT <= 0 && Math.abs(dx) < 320*K){
-      var need = Math.sqrt(2*GRAV*(z.y - p.y + 50*K));
-      z.vy = -Math.min(need, 900*K);
-      z.vx = clamp(dx*2.2, -z.speed*1.5, z.speed*1.5);
-      z.jumpT = 1.4;
-      z.onGround = false;
-      if (Math.random() < 0.35) sfxLeap();
-    } else if (!z.onGround){
-      /* steer in the air so a jump lands on the platform, not short of it */
-      z.vx += clamp(dx, -1, 1) * 260*K * dt;
-      z.vx = clamp(z.vx, -z.speed*1.9, z.speed*1.9);
+    /* CYCLE 143: follow the deck graph rather than walking at his x */
+    var route = (!z.onGround && z.navTgt) ? { direct:false, t:z.navTgt } : navRoute(z);
+    if (z.onGround) z.navTgt = null;
+    if (route && !route.direct){
+      var nt = route.t, dg = nt.px - z.x;
+      if (!z.onGround){
+        /* in the air it flies the landing spot, not the launch point: steering
+           to the edge it left is what kept it bouncing on the same pixel. It
+           only moves across once its feet are above the deck top, otherwise it
+           just butts the side of the deck it is trying to climb. */
+        var va = Math.max(z.speed*3.2, 240*K);
+        var cleared = (nt.ty === undefined) || (z.y <= nt.ty + 2*K);
+        if (cleared){
+          var wide = Math.max(va, 430*K);
+          z.vx = clamp((nt.lx - z.x)*5.0, -wide, wide);
+        } else {
+          z.vx = clamp((nt.lx - z.x)*1.0, -70*K, 70*K);
+        }
+        if (Math.abs(z.vx) > 1) z.dir = z.vx > 0 ? 1 : -1;
+      } else if (Math.abs(dg) > 7*K){
+        z.vx = (dg > 0 ? 1 : -1) * sp;
+        z.dir = z.vx > 0 ? 1 : -1;
+      } else {
+        z.vx = 0;
+      }
+      if (z.onGround && nt.jump && z.jumpT <= 0 && Math.abs(dg) < 8*K){
+        /* the hop is aimed, not guessed: the launch speed is whatever crosses
+           the gap in the time the body spends above deck height */
+        var tUp = nt.tUp || Math.sqrt(2*(nt.dy + 90*K)/GRAV);
+        z.vy = -Math.min(GRAV*tUp, 1120*K);
+        z.jumpT = 1.0;
+        z.onGround = false;
+        z.navTgt = nt;
+        var vmax = Math.max(z.speed*3.2, 240*K);
+        z.vx = clamp((nt.lx - z.x)/tUp, -vmax, vmax);
+        if (Math.random() < 0.3) sfxLeap();
+      }
+    } else {
+      if (Math.abs(dx) > 6*K) z.vx = z.dir * sp;
+      else z.vx = 0;
+      if (z.onGround && p.y < z.y - 34*K && z.jumpT <= 0 && Math.abs(dx) < 320*K){
+        var need = Math.sqrt(2*GRAV*(z.y - p.y + 50*K));
+        z.vy = -Math.min(need, 900*K);
+        z.vx = clamp(dx*2.2, -z.speed*1.5, z.speed*1.5);
+        z.jumpT = 1.4;
+        z.onGround = false;
+        if (Math.random() < 0.35) sfxLeap();
+      } else if (!z.onGround){
+        /* steer in the air so a jump lands on the platform, not short of it */
+        z.vx += clamp(dx, -1, 1) * 260*K * dt;
+        z.vx = clamp(z.vx, -z.speed*1.9, z.speed*1.9);
+      }
     }
 
     if (z.vx !== 0) z.walk += dt * (1.5 + Math.abs(z.vx)/(140*K));
@@ -7520,6 +7709,10 @@ if (Q.get('debug')){
     die:die, hurtPlayer:hurtPlayer, killerHint:killerHint, stickForX:stickForX, chargeClear:chargeClear,
     safeTop:function(){ return SAFE_TOP; }, setSafeTop:function(v){ SAFE_TOP = v; }, jumpBtnRect:jumpBtnRect,
     tryJumpButton:tryJumpButton, hitButton:hitButton, migrateSave:migrateSave,
+    clamp:clamp, groundUnder:groundUnder, solids:solids, K:function(){ return K; },
+    navRoute:navRoute, navUpdate:navUpdate, navSurfaceOf:navSurfaceOf,
+    navDebug:function(){ return { surfs:NAV.surfs ? NAV.surfs.length : 0, dist:NAV.dist,
+      trans:NAV.trans ? NAV.trans.map(function(a){ return a.length; }) : [] }; },
     quitArm:function(){ return quitArm; } };
 }
 if (SHEET){
