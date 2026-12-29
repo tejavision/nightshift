@@ -1318,7 +1318,7 @@ var G = {
    so the one place he could check the version was lying. Bump this with every
    delivery, in the same step that builds the bundle. */
 var GAME_VER = '1.0.3';
-var SAVE = { best:0, bestLevel:1, coins:0, gems:0, kills:0, runs:0, tutorial:0, progress:1, unlocked:{}, endlessBest:0, dynTut:{}, levelBest:{}, gun:'rifle' };
+var SAVE = { best:0, bestLevel:1, coins:0, gems:0, kills:0, runs:0, tutorial:0, progress:1, unlocked:{}, endlessBest:0, dynTut:{}, levelBest:{}, gun:'rifle', skins:{} };
 /* CYCLE 138 (fix 51): the save file had no version, so a build that added a
    field had no way to tell an old file from a new one and no place to put a
    migration. v1 is the current shape; anything older gets the fields it is
@@ -1339,6 +1339,7 @@ function migrateSave(o){
     /* CYCLE 155: the arsenal screen lets him pick the gun a run starts with,
        so an old save needs the field it never had */
     if (typeof o.gun !== 'string') o.gun = 'rifle';
+    if (!o.skins || typeof o.skins !== 'object' || o.skins instanceof Array) o.skins = {};
     v = 1;
   }
   o.v = v;
@@ -1386,7 +1387,8 @@ function saveCode(){
   for (k2 in (SAVE.chars || {})) if (SAVE.chars[k2]) ch.push(k2);
   var d = { c: SAVE.coins|0, g: SAVE.gems|0, u: u, b: SAVE.best|0,
             p: SAVE.progress|0, k: SAVE.kills|0, r: SAVE.runs|0,
-            e: SAVE.endlessBest|0, h: ch, q: SAVE.char || 'reaper' };
+            e: SAVE.endlessBest|0, h: ch, q: SAVE.char || 'reaper',
+            w: SAVE.gun || 'rifle', s: SAVE.skins || {} };
   var json = JSON.stringify(d);
   var b64 = btoa(unescape(encodeURIComponent(json)))
     .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -1430,11 +1432,20 @@ function loadSaveCode(raw){
     }
   }
   if (typeof d.q === 'string' && PLAYER_BY_ID[d.q]) SAVE.char = d.q;
+  /* CYCLE 156: the code carries the loadout too. Both fields are optional, so
+     a code written before them still loads - it just leaves the rifle and the
+     steel skin in place. */
+  SAVE.gun = 'rifle';
+  SAVE.skins = {};
   if (Object.prototype.toString.call(d.u) === '[object Array]'){
     for (i = 0; i < d.u.length; i++){
       var w = d.u[i];
       if (typeof w === 'string' && WEAPONS[w] && w !== 'rifle') SAVE.unlocked[w] = true;
     }
+  }
+  if (typeof d.w === 'string' && WEAPONS[d.w] && (d.w === 'rifle' || SAVE.unlocked[d.w])) SAVE.gun = d.w;
+  if (d.s && typeof d.s === 'object' && Object.prototype.toString.call(d.s) !== '[object Array]'){
+    for (var sk in d.s){ if (WEAPONS[sk] && SKIN_COL[d.s[sk]]) SAVE.skins[sk] = d.s[sk]; }
   }
   migrateSave(SAVE);
   persist();
@@ -3090,9 +3101,9 @@ function shoot(p){
     mx = p.x;
     my = p.y - 30*CS;
     G.bullets.push({ x:mx, y:my, vx:Math.cos(a)*Wp.speed*K, vy:Math.sin(a)*Wp.speed*K,
-                     life: Wp.range ? Wp.range/Wp.speed : 0.7, dmg:Wp.dmg*perkDmgMul(p), col:Wp.col, wide:Wp.wide,
+                     life: Wp.range ? Wp.range/Wp.speed : 0.7, dmg:Wp.dmg*perkDmgMul(p), col:gunTint(Wp, p.weapon), wide:Wp.wide,
                      pierce: Wp.pierce || 0, w:p.weapon });
-    spark(p.x + Math.cos(a)*24*CS, p.y - 30*CS + Math.sin(a)*24*CS, 2, '#dfe9ff', 90);
+    spark(p.x + Math.cos(a)*24*CS, p.y - 30*CS + Math.sin(a)*24*CS, 2, gunSpark(Wp, p.weapon), 90);
   }
   a = aimed;
   mx = p.x + Math.cos(a)*24*CS;
@@ -7104,7 +7115,13 @@ function doButton(id){
   }
   if (id.indexOf('areq:') === 0){
     var ge = id.slice(5);
-    if (equipGun(ge)) toast(WEAPONS[ge].name + ' EQUIPPED');
+    /* the gun in his hands has nothing left to equip, so tapping it walks its
+       skin round instead - steel, red, blue, steel */
+    if ((SAVE.gun || 'rifle') === ge && unlocked(ge)){
+      var nx = nextGunSkin(ge);
+      setGunSkin(ge, nx);
+      toast(WEAPONS[ge].name + '  ' + nx.toUpperCase());
+    } else if (equipGun(ge)) toast(WEAPONS[ge].name + ' EQUIPPED');
     return;
   }
   if (id.indexOf('shs:') === 0){ shopFilt().style = id.slice(4); shopFilt().page = 0; return; }
@@ -7791,6 +7808,33 @@ function drawShop(){
    gun every run starts with; tapping a locked one buys it for the same price
    as the level-end card and then holds it. Nothing here changes how a gun
    shoots: the numbers are the ones the game already uses. */
+/* Cosmetic only. A skin changes the colour of a gun's rounds and its muzzle
+   spark and nothing else - same damage, same rate, same reach. Three to a gun:
+   the gun's own colour, a hot red and a cold blue. */
+var SKIN_NAMES = ['steel','red','blue'];
+var SKIN_COL = {
+  red:  { round:'#ff9a9a', spark:'#ffd9c8', band:'#e2564a' },
+  blue: { round:'#9ad8ff', spark:'#d8f2ff', band:'#3f86e0' }
+};
+function gunSkin(k){ return (SAVE.skins && SAVE.skins[k]) || 'steel'; }
+function setGunSkin(k, s){
+  if (!SAVE.skins) SAVE.skins = {};
+  SAVE.skins[k] = s;
+  persist();
+}
+function nextGunSkin(k){
+  var cur = gunSkin(k);
+  return SKIN_NAMES[(SKIN_NAMES.indexOf(cur) + 1) % SKIN_NAMES.length];
+}
+function gunTint(w, k){
+  var s = gunSkin(k);
+  if (s !== 'steel' && SKIN_COL[s]) return SKIN_COL[s].round;
+  return w.col;
+}
+function gunSpark(w, k){
+  var s = gunSkin(k);
+  return (s !== 'steel' && SKIN_COL[s]) ? SKIN_COL[s].spark : '#dfe9ff';
+}
 var ARS_CLASSES = ['all','pistol','smg','rifle','shotgun','special'];
 var ARS_ORDER = ['rifle','smg','shotgun','magnum','flamer'];
 var ARS_PAGE = 6;
@@ -7919,7 +7963,8 @@ function drawArsenal(){
     var col = i % 2, row = Math.floor(i/2);
     var x = gx + col*(cwid + W*0.03), y = gy + row*(chgt + vgap);
     var owned = unlocked(k), equipped = owned && held === k;
-    var tint = ARS_COL[w.cls] || '#8fb6ff';
+    var skin = gunSkin(k);
+    var tint = (skin !== 'steel' && SKIN_COL[skin]) ? SKIN_COL[skin].band : (ARS_COL[w.cls] || '#8fb6ff');
     ctx.fillStyle = equipped ? 'rgba(28,58,74,0.95)' : (owned ? 'rgba(26,38,60,0.95)' : 'rgba(18,24,38,0.95)');
     rr(x, y, cwid, chgt, 10*K); ctx.fill();
     ctx.strokeStyle = equipped ? 'rgba(79,214,232,0.85)' : 'rgba(120,160,255,0.20)';
@@ -7948,7 +7993,12 @@ function drawArsenal(){
     }
     ctx.textAlign = 'right';
     ctx.font = '800 ' + Math.round(9*K) + 'px ' + MONO;
-    if (equipped){ ctx.fillStyle = '#4fd6e8'; ctx.fillText('EQUIPPED', x + cwid - 8*K, y + chgt - 12*K); }
+    if (equipped){
+      ctx.fillStyle = '#4fd6e8'; ctx.fillText('EQUIPPED', x + cwid - 8*K, y + chgt - 24*K);
+      ctx.font = '700 ' + Math.round(7.5*K) + 'px ' + MONO;
+      ctx.fillStyle = (skin === 'steel') ? 'rgba(150,175,220,0.85)' : tint;
+      ctx.fillText('SKIN ' + skin.toUpperCase() + '  ·  TAP', x + cwid - 8*K, y + chgt - 12*K);
+    }
     else if (owned){ ctx.fillStyle = '#8fb6ff'; ctx.fillText('TAP TO EQUIP', x + cwid - 8*K, y + chgt - 12*K); }
     else {
       var pr = arsPrice(k);
