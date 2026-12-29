@@ -1355,6 +1355,126 @@ try {
   G.settings.shake = localStorage.getItem('nightshift.shake') !== '0';
   G.settings.sound = localStorage.getItem('nightshift.sound') !== '0';
 } catch(e) { }
+
+/* =====================  CYCLE 148 (fix 52): the save code  =====================
+   Progress lived only in this device's localStorage, so clearing the app,
+   reinstalling it, or moving to a new phone lost every unlock, every coin and
+   the best run. This is a code he can read off the profile screen, write down
+   or paste into a message, and load on another install.
+
+   The payload is the handful of numbers that matter, base64url so it survives
+   being retyped, with a short checksum in front so a typo says so instead of
+   silently restoring a wrong save. */
+function saveCode(){
+  var u = [], k;
+  for (k in (SAVE.unlocked || {})) if (SAVE.unlocked[k]) u.push(k);
+  var d = { c: SAVE.coins|0, g: SAVE.gems|0, u: u, b: SAVE.best|0,
+            p: SAVE.progress|0, k: SAVE.kills|0, r: SAVE.runs|0,
+            e: SAVE.endlessBest|0 };
+  var json = JSON.stringify(d);
+  var b64 = btoa(unescape(encodeURIComponent(json)))
+    .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  var sum = 0, i;
+  for (i = 0; i < b64.length; i++) sum = (sum*31 + b64.charCodeAt(i)) % 4093;
+  return 'NS1-' + sum.toString(36).toUpperCase() + '-' + b64;
+}
+
+/* returns null on a good code, or a short reason it was refused */
+function loadSaveCode(raw){
+  var txt = String(raw || '').trim().replace(/\s+/g, '');
+  if (!txt) return 'EMPTY';
+  var m = /^NS1-([0-9A-Z]{1,3})-([A-Za-z0-9_-]+)$/.exec(txt);
+  if (!m) return 'NOT A NIGHTSHIFT CODE';
+  var body = m[2], sum = 0, i;
+  for (i = 0; i < body.length; i++) sum = (sum*31 + body.charCodeAt(i)) % 4093;
+  if (sum.toString(36).toUpperCase() !== m[1]) return 'CODE IS MIS-TYPED';
+  var json;
+  try {
+    json = decodeURIComponent(escape(atob(body.replace(/-/g, '+').replace(/_/g, '/'))));
+  } catch (e){ return 'CODE IS DAMAGED'; }
+  var d;
+  try { d = JSON.parse(json); } catch (e){ return 'CODE IS DAMAGED'; }
+  if (!d || typeof d !== 'object') return 'CODE IS DAMAGED';
+  /* only the known fields are taken, and only with sane values: a pasted code
+     must not be able to write junk into the save */
+  var num = function(v, lo, hi){ v = Math.floor(Number(v) || 0); return v < lo ? lo : (v > hi ? hi : v); };
+  SAVE.coins = num(d.c, 0, 999999);
+  SAVE.gems = num(d.g, 0, 999999);
+  SAVE.best = num(d.b, 0, 99999999);
+  SAVE.endlessBest = num(d.e, 0, 99999999);
+  SAVE.progress = Math.max(1, Math.min(LEVEL_MAX, num(d.p, 1, LEVEL_MAX)));
+  SAVE.kills = num(d.k, 0, 9999999);
+  SAVE.runs = num(d.r, 0, 9999999);
+  SAVE.unlocked = {};
+  if (Object.prototype.toString.call(d.u) === '[object Array]'){
+    for (i = 0; i < d.u.length; i++){
+      var w = d.u[i];
+      if (typeof w === 'string' && WEAPONS[w] && w !== 'rifle') SAVE.unlocked[w] = true;
+    }
+  }
+  migrateSave(SAVE);
+  persist();
+  return null;
+}
+
+/* the little panel that shows and takes the code. A canvas cannot hold a
+   selectable string, so this one thing is real DOM, laid over the game. */
+var codeBox = null;
+function buildCodeBox(){
+  if (codeBox) return codeBox;
+  var d = document.createElement('div');
+  d.id = 'codebox';
+  d.style.cssText = 'position:fixed;left:0;top:0;right:0;bottom:0;display:none;' +
+    'background:rgba(4,6,12,0.92);z-index:20;padding:18px;box-sizing:border-box;' +
+    'font-family:' + MONO.replace(/"/g, "'") + ';color:#eaf1ff;';
+  d.innerHTML =
+    '<div style="max-width:520px;margin:6vh auto 0;background:#0b1020;border:1px solid rgba(120,160,255,0.25);' +
+      'border-radius:14px;padding:16px;">' +
+      '<div style="font-size:13px;letter-spacing:2px;color:#9ad06f;margin-bottom:10px;">SAVE CODE</div>' +
+      '<div style="font-size:11px;line-height:1.5;color:rgba(150,175,220,0.8);margin-bottom:10px;">' +
+        'Copy this code somewhere safe. Paste it on another install to bring your coins, gems, guns and levels across.' +
+      '</div>' +
+      '<textarea id="codeboxText" spellcheck="false" style="width:100%;height:96px;box-sizing:border-box;' +
+        'background:#05070e;color:#eaf1ff;border:1px solid rgba(120,160,255,0.25);border-radius:8px;' +
+        'padding:8px;font-family:inherit;font-size:12px;word-break:break-all;"></textarea>' +
+      '<div id="codeboxMsg" style="font-size:11px;min-height:16px;margin:8px 0;color:#ffb347;"></div>' +
+      '<div style="display:flex;gap:10px;">' +
+        '<button id="codeboxLoad" style="flex:1;padding:12px;border-radius:10px;border:0;background:#2b6cff;' +
+          'color:#fff;font-family:inherit;font-size:12px;letter-spacing:2px;">LOAD CODE</button>' +
+        '<button id="codeboxClose" style="flex:1;padding:12px;border-radius:10px;border:1px solid rgba(120,160,255,0.35);' +
+          'background:transparent;color:#cfe0ff;font-family:inherit;font-size:12px;letter-spacing:2px;">CLOSE</button>' +
+      '</div>' +
+    '</div>';
+  document.body.appendChild(d);
+  d.addEventListener('pointerdown', function(ev){ ev.stopPropagation(); });
+  d.querySelector('#codeboxClose').addEventListener('click', function(){ closeCodeBox(); });
+  d.querySelector('#codeboxLoad').addEventListener('click', function(){
+    var ta = d.querySelector('#codeboxText'), msg = d.querySelector('#codeboxMsg');
+    var bad = loadSaveCode(ta.value);
+    if (bad){ msg.textContent = bad; return; }
+    msg.style.color = '#9ad06f';
+    msg.textContent = 'RESTORED  ·  ' + walletCoins() + ' COINS  ·  LEVEL ' + (SAVE.progress || 1);
+    G.coins = 0; G.gems = 0;
+    setTimeout(closeCodeBox, 900);
+  });
+  codeBox = d;
+  return d;
+}
+function openCodeBox(withCode){
+  var d = buildCodeBox();
+  d.style.display = 'block';
+  d.querySelector('#codeboxMsg').textContent = '';
+  d.querySelector('#codeboxMsg').style.color = '#ffb347';
+  var ta = d.querySelector('#codeboxText');
+  ta.value = withCode ? saveCode() : '';
+  ta.focus(); ta.select();
+  G.codeOpen = true;
+}
+function closeCodeBox(){
+  if (codeBox) codeBox.style.display = 'none';
+  G.codeOpen = false;
+}
+
 function saveSetting(k, v){ try { localStorage.setItem('nightshift.' + k, v ? '1' : '0'); } catch(e){} }
 function toast(t){
   /* PORT cycle 60: two messages in one frame used to mean the second ate the
@@ -6478,7 +6598,9 @@ function uiButtons(){
       list.push({ id:'lv' + li, label:'' + li, x:gx0 + lc*(tw + gapT), y:gy0 + lr*(tw + 7*K),
                   w:tw, h:tw, dim: li > progN });
     }
-    list.push({ id:'back', label:'BACK', x:W/2-112*K, y:H*0.80, w:224*K, h:44*K });
+    /* CYCLE 148 (fix 52): the code lives one tap from the profile */
+    list.push({ id:'savecode', label:'SAVE CODE', x:W/2-112*K, y:H*0.80, w:108*K, h:44*K });
+    list.push({ id:'back', label:'BACK', x:W/2+4*K, y:H*0.80, w:108*K, h:44*K });
   } else if (G.state === 'settings'){
     list.push({ id:'sound', label:'SOUND   ' + (G.settings.sound ? 'ON' : 'OFF'), x:W/2-112*K, y:H*0.36, w:224*K, h:46*K });
     list.push({ id:'shake', label:'SCREEN SHAKE   ' + (G.settings.shake ? 'ON' : 'OFF'), x:W/2-112*K, y:H*0.36+58*K, w:224*K, h:46*K });
@@ -6563,6 +6685,7 @@ function hitButton(x, y){
 function doButton(id){
   audioInit();
   sfxUi();
+  if (id === 'savecode'){ openCodeBox(true); return; }
   if (id !== 'newrun') newrunArm = 0;
   if (id !== 'quit') quitArm = 0;
   if (id === 'play'){ G.mode = 'campaign'; startGame(1); return; }
@@ -7838,6 +7961,7 @@ if (Q.get('debug')){
     tryJumpButton:tryJumpButton, hitButton:hitButton, migrateSave:migrateSave,
     clamp:clamp, groundUnder:groundUnder, solids:solids, K:function(){ return K; },
     navRoute:navRoute, navUpdate:navUpdate, navSurfaceOf:navSurfaceOf, drawEnemyEdges:drawEnemyEdges,
+    saveCode:saveCode, loadSaveCode:loadSaveCode, openCodeBox:openCodeBox, closeCodeBox:closeCodeBox,
     navDebug:function(){ return { surfs:NAV.surfs ? NAV.surfs.length : 0, dist:NAV.dist,
       trans:NAV.trans ? NAV.trans.map(function(a){ return a.length; }) : [] }; },
     quitArm:function(){ return quitArm; } };
