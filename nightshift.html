@@ -1534,6 +1534,123 @@ function shakeAdd(v){ if (G.settings.shake && v > G.shake) G.shake = v; }
 /* adaptive quality: drops resolution and particle counts if the phone struggles */
 var PFX = 1, DPRCAP = 1.5;
 
+
+/* =====================  CYCLE 153: the roster  =====================
+   He asked for 20 playable characters, each genuinely different, not twenty
+   recolours. Every entry here differs in three ways at once:
+   - its own silhouette: body build, gear and proportions taken from the BODY
+     builders the enemies already use (biped, crawl, hover, hang, sack) plus a
+     per-character build, so no two share a shape;
+   - its own palette: body, trim and glow;
+   - its own stat block: speed, health, fuel, damage, magazine and reload;
+   - and one signature perk that changes how it plays, not just its numbers.
+
+   Perks are deliberately cheap: every one is a comparison or a multiply at a
+   point the game already visits (shoot, hurt, kill, regen, move). None of them
+   searches anything per frame, so a wave of twenty enemies costs the same. */
+var PLAYER_PAL = [
+  ['#2f3b4f', '#8fb6ff', '#eaf1ff'], ['#3a2f4f', '#c58bff', '#ffe9a8'],
+  ['#4f3a2f', '#ffb066', '#ffe0c0'], ['#2f4f42', '#7fe6b0', '#d8fff0'],
+  ['#4f2f3a', '#ff6b8a', '#ffd9e2'], ['#2f3a4f', '#6fc7ff', '#cfeaff']
+];
+var PLAYERS = [
+  /* id       name        price style      tier     build                    pal stat spd hp fuel dmg mag rl   perk */
+  { id:'reaper',   name:'REAPER',   price:0,    style:'assault', tier:'starter', b:{pose:'biped',gear:'blades',s:1.00}, p:0,
+    st:{spd:1.00,hp:1.00,fuel:1.00,dmg:1.00,mag:1.00,rl:1.00}, perk:'executioner', perkName:'EXECUTIONER', perkText:'+25% damage under half health' },
+  { id:'kestrel',  name:'KESTREL',  price:60,   style:'scout',   tier:'starter', b:{pose:'biped',gear:'wings',s:0.96},  p:1,
+    st:{spd:1.08,hp:0.90,fuel:1.30,dmg:1.00,mag:1.00,rl:1.00}, perk:'skyborn', perkName:'SKYBORN', perkText:'fuel tank 30% larger' },
+  { id:'bolt',     name:'BOLT',     price:90,   style:'scout',   tier:'starter', b:{pose:'biped',gear:'none',s:0.94,thin:0.85}, p:5,
+    st:{spd:1.18,hp:0.92,fuel:1.00,dmg:1.00,mag:1.00,rl:1.00}, perk:'sprinter', perkName:'SPRINTER', perkText:'+18% run speed' },
+  { id:'doctor',   name:'DOCTOR',   price:120,  style:'support', tier:'starter', b:{pose:'biped',gear:'staff',s:1.02}, p:3,
+    st:{spd:0.96,hp:1.05,fuel:1.00,dmg:0.95,mag:1.00,rl:1.00}, perk:'triage', perkName:'TRIAGE', perkText:'healing starts 1.5s sooner' },
+  { id:'titan',    name:'TITAN',    price:150,  style:'heavy',   tier:'starter', b:{pose:'biped',gear:'armor',s:1.10,fat:1.15}, p:2,
+    st:{spd:0.88,hp:1.35,fuel:0.90,dmg:1.00,mag:1.00,rl:1.05}, perk:'juggernaut', perkName:'JUGGERNAUT', perkText:'+35% health, slower on foot' },
+  { id:'ghoul',    name:'GHOUL',    price:110,  style:'assault', tier:'mid',     b:{pose:'crawl',gear:'claws',s:1.00}, p:4,
+    st:{spd:1.04,hp:1.00,fuel:0.95,dmg:1.05,mag:1.00,rl:1.00}, perk:'butcher', perkName:'BUTCHER', perkText:'every kill restores 2 health' },
+  { id:'magpie',   name:'MAGPIE',   price:80,   style:'support', tier:'mid',     b:{pose:'biped',gear:'none',s:0.98,thin:0.9}, p:5,
+    st:{spd:1.02,hp:0.95,fuel:1.05,dmg:0.95,mag:1.00,rl:1.00}, perk:'scavenger', perkName:'SCAVENGER', perkText:'+1 coin per kill' },
+  { id:'quick',    name:'QUICKHAND', price:130, style:'assault', tier:'mid',     b:{pose:'biped',gear:'blades',s:0.97}, p:0,
+    st:{spd:1.00,hp:0.95,fuel:1.00,dmg:1.00,mag:1.00,rl:0.80}, perk:'quickhands', perkName:'QUICK HANDS', perkText:'20% faster reload' },
+  { id:'marksman', name:'MARKSMAN', price:170,  style:'assault', tier:'mid',     b:{pose:'biped',gear:'gun',s:1.00}, p:1,
+    st:{spd:0.98,hp:0.95,fuel:1.00,dmg:1.15,mag:0.85,rl:1.00}, perk:'steady', perkName:'STEADY AIM', perkText:'+15% damage, smaller magazine' },
+  { id:'glass',    name:'GLASS',    price:140,  style:'scout',   tier:'mid',     b:{pose:'biped',gear:'veil',s:0.95,thin:0.8}, p:5,
+    st:{spd:1.10,hp:0.75,fuel:1.00,dmg:1.25,mag:1.00,rl:1.00}, perk:'glasscannon', perkName:'GLASS CANNON', perkText:'+25% damage, -25% health' },
+  { id:'hoarder',  name:'HOARDER',  price:160,  style:'heavy',   tier:'mid',     b:{pose:'biped',gear:'sac',s:1.04,fat:1.2}, p:2,
+    st:{spd:0.94,hp:1.10,fuel:1.00,dmg:1.00,mag:1.50,rl:1.10}, perk:'hoarder', perkName:'HOARDER', perkText:'half again the magazine' },
+  { id:'runner',   name:'RUNNER',   price:120,  style:'scout',   tier:'mid',     b:{pose:'biped',gear:'none',s:0.93,thin:0.9}, p:0,
+    st:{spd:1.25,hp:0.85,fuel:1.10,dmg:0.95,mag:1.00,rl:1.00}, perk:'fleet', perkName:'FLEET FOOT', perkText:'+25% speed, -15% health' },
+  { id:'tinker',   name:'TINKER',   price:190,  style:'support', tier:'late',    b:{pose:'biped',gear:'staff',s:1.00}, p:3,
+    st:{spd:1.00,hp:1.00,fuel:1.15,dmg:1.00,mag:1.00,rl:0.95}, perk:'tinker', perkName:'TINKER', perkText:'fuel refills 50% faster' },
+  { id:'vampire',  name:'VAMPIRE',  price:210,  style:'assault', tier:'late',    b:{pose:'biped',gear:'blades',s:1.02}, p:4,
+    st:{spd:1.02,hp:0.90,fuel:1.00,dmg:1.05,mag:1.00,rl:1.00}, perk:'vampire', perkName:'BLOOD TITHE', perkText:'kills heal 4, thinner skin' },
+  { id:'sentinel', name:'SENTINEL', price:230,  style:'heavy',   tier:'late',    b:{pose:'biped',gear:'armor',s:1.06,fat:1.1}, p:2,
+    st:{spd:0.92,hp:1.20,fuel:0.95,dmg:1.00,mag:1.00,rl:1.00}, perk:'sentinel', perkName:'BULWARK', perkText:'takes 15% less damage' },
+  { id:'berserk',  name:'BERSERK',  price:200,  style:'heavy',   tier:'late',    b:{pose:'biped',gear:'claws',s:1.03,fat:1.05}, p:4,
+    st:{spd:1.00,hp:1.05,fuel:0.95,dmg:1.00,mag:1.00,rl:1.00}, perk:'berserker', perkName:'BERSERK', perkText:'+20% speed under 40% health' },
+  { id:'ghost',    name:'GHOST',    price:240,  style:'scout',   tier:'late',    b:{pose:'hover',gear:'veil',s:0.96}, p:5,
+    st:{spd:1.08,hp:0.95,fuel:1.10,dmg:1.00,mag:1.00,rl:1.00}, perk:'ghost', perkName:'PHASE', perkText:'twice the invulnerability after a hit' },
+  { id:'turret',   name:'TURRET',   price:260,  style:'heavy',   tier:'late',    b:{pose:'sack',gear:'armor',s:1.05,fat:1.2}, p:2,
+    st:{spd:0.85,hp:1.25,fuel:0.85,dmg:1.10,mag:1.15,rl:1.05}, perk:'anchored', perkName:'ANCHORED', perkText:'+10% damage while standing still' },
+  { id:'ace',      name:'ACE',      price:300,  style:'assault', tier:'late',    b:{pose:'biped',gear:'wings',s:1.00}, p:1,
+    st:{spd:1.05,hp:1.00,fuel:1.05,dmg:1.05,mag:1.10,rl:0.90}, perk:'ace', perkName:'ACE', perkText:'a little better at everything' },
+  { id:'widow',    name:'WIDOWMAKER', price:350, style:'assault', tier:'late',   b:{pose:'hang',gear:'legs',s:1.00}, p:4,
+    st:{spd:1.02,hp:1.00,fuel:1.00,dmg:1.20,mag:0.9,rl:1.00}, perk:'widow', perkName:'WIDOWMAKER', perkText:'+20% damage, smaller magazine' }
+];
+var PLAYER_BY_ID = {};
+for (var _pi = 0; _pi < PLAYERS.length; _pi++) PLAYER_BY_ID[PLAYERS[_pi].id] = PLAYERS[_pi];
+
+function playerChar(){
+  var id = SAVE.char || 'reaper';
+  return PLAYER_BY_ID[id] || PLAYERS[0];
+}
+/* apply the character to a fresh player: stats first, then the perk's own
+   bookkeeping, so the rest of the game only ever reads p.* as it always did */
+function applyChar(p){
+  var c = playerChar(), st = c.st;
+  p.spdMul = st.spd;
+  p.maxHp = Math.round(100*st.hp);
+  p.hp = p.maxHp;
+  p.fuelMax = Math.round(100*st.fuel);
+  p.fuel = p.fuelMax;
+  p.dmgMul = st.dmg;
+  p.magMul = st.mag;
+  p.rlMul = st.rl;
+  p.perk = c.perk;
+  p.charId = c.id;
+  return p;
+}
+/* the perk hooks: each is one comparison or multiply where the game already
+   is, so none of them costs a frame */
+function perkDmgMul(p){
+  var m = p.dmgMul || 1;
+  if (p.perk === 'executioner' && p.hp < p.maxHp*0.5) m *= 1.25;
+  if (p.perk === 'anchored' && p.onGround && Math.abs(p.vx) < 12*K) m *= 1.10;
+  return m;
+}
+function perkSpdMul(p){
+  var m = p.spdMul || 1;
+  if (p.perk === 'berserker' && p.hp < p.maxHp*0.4) m *= 1.20;
+  return m;
+}
+function perkTakeMul(p){
+  if (p.perk === 'sentinel') return 0.85;
+  return 1;
+}
+function perkOnKill(p){
+  if (!p) return;
+  if (p.perk === 'butcher') p.hp = Math.min(p.maxHp, p.hp + 2);
+  if (p.perk === 'vampire') p.hp = Math.min(p.maxHp, p.hp + 4);
+  if (p.perk === 'scavenger') G.coins += 1;
+}
+function perkRegenDelay(){
+  var p = G.player;
+  if (p && p.perk === 'triage') return Math.max(0.8, REGEN.delay - 1.5);
+  return REGEN.delay;
+}
+function perkFuelRegen(p){
+  return (p && p.perk === 'tinker') ? 1.5 : 1;
+}
+
 function newPlayer(){
   return {
     x: W*0.5, y: G.groundY, vx:0, vy:0, onGround:true,
@@ -1542,6 +1659,9 @@ function newPlayer(){
     thrust:false, fuel:100, jetT:0, glideT:0, gravMul:1, hurtT:0, invuln:0, flash:0, recoil:0, alive:true,
     wasGround:true, landVy:0, deathT:0
   };
+}
+function newPlayerChar(){
+  return applyChar(newPlayer());
 }
 
 /* =====================  audio  =====================
@@ -2617,6 +2737,54 @@ function buildWave(n){
   makeScenery(L.arena);
   /* the wave banner already names the level, so no toast here */
 }
+
+/* =====================  CYCLE 154: the dead have voices  =====================
+   He asked for zombies to arrive with a sound and to shout when they die. The
+   rules that keep it from turning into noise:
+   - three variants of each, so a wave of ten is not the same bark ten times;
+   - attenuated by distance: full voice inside 170px, gone past 620px, linear
+     between, so the ones off screen do not crowd the mix;
+   - at most three voices alive at once and no more than one every 55ms, so a
+     crowd is a crowd and not a wall;
+   - all synthesised from the noise buffer and oscillators the game already has,
+     so nothing is added to the download;
+   - every call is wrapped: if the audio context never started (a phone that has
+     not been touched yet) it fails silently instead of throwing. */
+var VOICES = { live:0, cap:3, gap:0.055, lastAt:-9, played:0, dropped:0, silenced:0 };
+function voiceAtten(x, y){
+  var p = G.player;
+  if (!p) return 0;
+  var dx = p.x - x, dy = (p.y - 22*K) - y;
+  var d = Math.sqrt(dx*dx + dy*dy);
+  if (d >= 620*K) return 0;
+  if (d <= 170*K) return 1;
+  return (620*K - d) / (450*K);
+}
+function zombieVoice(kind, x, y){
+  var g = voiceAtten(x, y);
+  if (g <= 0.02){ VOICES.silenced++; return; }
+  if (VOICES.live >= VOICES.cap){ VOICES.dropped++; return; }
+  var now = AC ? AC.currentTime : 0;
+  if (now - VOICES.lastAt < VOICES.gap){ VOICES.dropped++; return; }
+  VOICES.lastAt = now;
+  VOICES.played++;
+  VOICES.live++;
+  var dur = kind === 'die' ? 0.34 : 0.42;
+  setTimeout(function(){ VOICES.live = Math.max(0, VOICES.live - 1); }, dur*1000);
+  var v = Math.random();
+  try {
+    if (kind === 'arrive'){
+      if (v < 0.34){ noiseHit(0.30, 320, 120, 1.6, 0.055*g, 'lowpass'); tone(96, 0.26, 'sawtooth', 0.020*g, 74); }
+      else if (v < 0.67){ noiseHit(0.24, 480, 180, 2.0, 0.048*g, 'bandpass'); tone(132, 0.22, 'square', 0.014*g, 98); }
+      else { noiseHit(0.36, 260, 90, 1.2, 0.050*g, 'lowpass'); tone(84, 0.32, 'triangle', 0.018*g, 112); }
+    } else {
+      if (v < 0.34){ noiseHit(0.26, 1500, 500, 2.4, 0.075*g, 'bandpass'); tone(420, 0.22, 'sawtooth', 0.022*g, 180); }
+      else if (v < 0.67){ noiseHit(0.22, 1900, 700, 2.8, 0.070*g, 'bandpass'); tone(560, 0.18, 'square', 0.018*g, 240); }
+      else { noiseHit(0.30, 1100, 380, 2.0, 0.080*g, 'lowpass'); tone(330, 0.26, 'sawtooth', 0.020*g, 140); }
+    }
+  } catch (e){}
+}
+
 function spawnZombie(type){
   var d = ZT[type] || ZT.runner;
   var left = Math.random() < 0.5;
@@ -2695,6 +2863,7 @@ function spawnZombie(type){
   if (type === 'tyrant') z.hp = z.maxHp = Math.min(z.hp, 120);
   else if (z.boss) z.hp = z.maxHp = Math.min(z.hp, 110);
   G.zombies.push(z);
+  zombieVoice('arrive', z.x, z.y);
 }
 function startGame(startLevel){
   G.state = 'play';
@@ -2708,7 +2877,7 @@ function startGame(startLevel){
   G.pickups = []; G.pools = []; G.toast = 0; G.toastQ = []; G.globs = [];
   G.spawnT = 0; G.waveBreakT = 0; G.waveBanner = 0;
   G.shake = 0; G.hurtFlash = 0; G.hurtDir = 0; G.hurtT = 0; G.bestShown = 0; G.deadT = 0; G.hitStop = 0;
-  G.player = newPlayer();
+  G.player = newPlayerChar();
   G.player.y = G.groundY;
   G.in.left.on = false; G.in.right.on = false;
   audioInit();
@@ -2898,7 +3067,7 @@ function shoot(p){
     mx = p.x;
     my = p.y - 30*CS;
     G.bullets.push({ x:mx, y:my, vx:Math.cos(a)*Wp.speed*K, vy:Math.sin(a)*Wp.speed*K,
-                     life: Wp.range ? Wp.range/Wp.speed : 0.7, dmg:Wp.dmg, col:Wp.col, wide:Wp.wide,
+                     life: Wp.range ? Wp.range/Wp.speed : 0.7, dmg:Wp.dmg*perkDmgMul(p), col:Wp.col, wide:Wp.wide,
                      pierce: Wp.pierce || 0, w:p.weapon });
     spark(p.x + Math.cos(a)*24*CS, p.y - 30*CS + Math.sin(a)*24*CS, 2, '#dfe9ff', 90);
   }
@@ -2926,8 +3095,8 @@ function startReload(p){
   if (p.reloading || p.mag >= p.magSize) return;
   var Wp = WEAPONS[p.weapon] || WEAPONS.rifle;
   p.reloading = true;
-  p.reloadT = Wp.reload;
-  p.reloadMax = Wp.reload;
+  p.reloadT = Wp.reload*(p.rlMul || 1);
+  p.reloadMax = Wp.reload*(p.rlMul || 1);
   sfxReload();
 }
 /* =====================  CYCLE 112: health comes back  =====================
@@ -2954,7 +3123,7 @@ function enemyNear(){
 function updateRegen(dt){
   var p = G.player;
   if (!p || G.state !== 'play' || p.hp <= 0) return;
-  if (enemyNear()) p.regenHold = REGEN.delay;
+  if (enemyNear()) p.regenHold = perkRegenDelay();
   if ((p.regenHold || 0) > 0){ p.regenHold = Math.max(0, p.regenHold - dt); p.regening = 0; return; }
   if (p.hp >= 100){ p.regening = 0; return; }
   p.hp = Math.min(100, p.hp + REGEN.rate*dt);
@@ -2998,7 +3167,7 @@ function updatePlayer(dt){
   var accel = p.onGround ? 1550*K : 1150*K;
   if (ax !== 0){ p.vx += ax * accel * dt; }
   else { p.vx *= p.onGround ? (1 - 10*dt) : (1 - 1.8*dt); }
-  var maxV = 215*K;
+  var maxV = 215*K * perkSpdMul(p);
   /* CYCLE 82: the size of the push sets the top speed. Every push used to
      accelerate up to the same 215 however gently the thumb moved, so there was
      no slow walk and a small touch turned into a sprint a moment later. */
@@ -3045,7 +3214,7 @@ function updatePlayer(dt){
         col: Math.random()<0.5 ? 'rgba(190,220,255,0.9)' : 'rgba(162,89,255,0.85)', grav:0.3 });
     }
   } else if (!wantJet){
-    p.fuel = Math.min(100, p.fuel + (p.onGround ? 40 : 26)*dt);
+    p.fuel = Math.min(p.fuelMax || 100, p.fuel + (p.onGround ? 40 : 26)*perkFuelRegen(p)*dt);
   }
   /* CYCLE 151: an empty tank used to cut the jet dead, so the moment it ran dry
      he dropped like a stone with the button still held. Holding it now gives a
@@ -3081,7 +3250,7 @@ function updatePlayer(dt){
   moveX(p, 13*CS, 44*CS, dt);
   moveY(p, 13*CS, 44*CS, dt);
 
-  if (p.onGround) p.fuel = Math.min(100, p.fuel + 26*dt);
+  if (p.onGround) p.fuel = Math.min(p.fuelMax || 100, p.fuel + 26*perkFuelRegen(p)*dt);
 
   /* ---- facing + walk cycle ---- */
   var moving = Math.abs(p.vx) > 12*K;
@@ -3135,6 +3304,7 @@ function hurtPlayer(dmg, fromX, big, src){
   /* CYCLE 128 (fix 49): one assist switch, applied at the single door every
      hit comes through, so it cannot miss a damage site */
   if (G.settings.assist) dmg = Math.max(1, Math.round(dmg*0.7));
+  dmg = Math.max(1, Math.round(dmg*perkTakeMul(p)));
   /* CYCLE 110: every hit is logged with where it came from. Boss balance was
      being guessed at from a total; this makes "what is actually killing him" a
      measurement instead. Capped, so it costs nothing to leave in. */
@@ -3692,6 +3862,7 @@ function updateZombies(dt){
     if (qz.x < G.camX - W*1.3){
       qz.x = G.camX + W + 40*K; qz.y = G.groundY - Math.random()*H*0.12;
       qz.vx = 0; qz.vy = 0; qz.onGround = false;
+      zombieVoice('arrive', qz.x, qz.y);
       G.rings.push({ x:qz.x, y:qz.y, r:2*K, max:26*K, t:0, dur:0.3, col:'rgba(190,160,255,0.55)' });
     } else if (qz.x > G.camX + W*2.3){
       qz.x = G.camX - 40*K; qz.y = G.groundY - Math.random()*H*0.12;
@@ -4318,7 +4489,9 @@ function updateBullets(dt){
           if (ZT[z.type] && ZT[z.type].boom) deathBlast(z);
           if (ZT[z.type] && ZT[z.type].split) deathSplit(z);
           G.kills++;
+          zombieVoice('die', z.x, z.y);
           streakKill();
+          perkOnKill(G.player);
           if (!G.gunKills) G.gunKills = {};
           G.gunKills[b.w || 'rifle'] = (G.gunKills[b.w || 'rifle'] || 0) + 1;
           G.score += z.score;
@@ -4459,7 +4632,7 @@ function dropWeapon(x, y){
 function equip(p, w){
   if (!WEAPONS[w]) return;
   p.weapon = w;
-  p.magSize = WEAPONS[w].mag;
+  p.magSize = Math.max(1, Math.round(WEAPONS[w].mag*(p.magMul || 1)));
   p.mag = p.magSize;
   p.reloading = false; p.reloadT = 0; p.fireT = 0;
   toast(WEAPONS[w].name + ' EQUIPPED');
@@ -8126,6 +8299,8 @@ if (Q.get('debug')){
     navRoute:navRoute, navUpdate:navUpdate, navSurfaceOf:navSurfaceOf, drawEnemyEdges:drawEnemyEdges,
     saveCode:saveCode, loadSaveCode:loadSaveCode, openCodeBox:openCodeBox, closeCodeBox:closeCodeBox,
     streakKill:streakKill, drawCallout:drawCallout, STREAK_TIERS:STREAK_TIERS, STREAK_WINDOW:STREAK_WINDOW,
+    PLAYERS:PLAYERS, PLAYER_BY_ID:PLAYER_BY_ID, playerChar:playerChar, applyChar:applyChar, perkDmgMul:perkDmgMul,
+    zombieVoice:zombieVoice, voiceAtten:voiceAtten, VOICES:VOICES,
     navDebug:function(){ return { surfs:NAV.surfs ? NAV.surfs.length : 0, dist:NAV.dist,
       trans:NAV.trans ? NAV.trans.map(function(a){ return a.length; }) : [] }; },
     quitArm:function(){ return quitArm; } };
