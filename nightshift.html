@@ -2508,6 +2508,12 @@ function spawnZombie(type){
     crouch: 0, pounce: 0, pounceCd: 1.4 + Math.random(), spitCd: 1.2 + Math.random(),
     spitWind: 0, volley: 0, volleyCd: 3, telegraph: 0
   };
+  /* CYCLE 144: every body gets its own idea of where to approach from. The
+     golden ratio spreads consecutive arrivals evenly over the whole arc, so a
+     squad does not all pick the same side of him. */
+  G.spawnN = (G.spawnN || 0) + 1;
+  z.navId = G.spawnN;
+  z.flank = ((G.spawnN * 0.6180339887) % 1) * 2 - 1;
   if (z.boss && levelDef(G.wave).hard){ z.hp = z.maxHp = Math.round(z.hp*1.7); z.hard = true; }
   if (type === 'tyrant'){ z.hp = z.maxHp = Math.round(z.hp*1.25); }
   /* CYCLE 109: boss hp was scaled like a grunt's - 128 / 163 / 421 by the back
@@ -3401,20 +3407,50 @@ function navUpdate(dt){
   NAV.psurf = ps; NAV.built = NAV.clock; NAV.np = G.platforms.length;
 }
 
+/* a shove may not push a standing body off the deck it is standing on */
+function clampSurf(z, x){
+  var sf = NAV.surfs && z.navSurf >= 0 ? NAV.surfs[z.navSurf] : null;
+  if (!sf) return x;
+  var lo = sf.x0 + z.w*0.5, hi = sf.x1 - z.w*0.5;
+  if (lo > hi) return x;
+  if (z.x >= sf.x0 && z.x <= sf.x1) return clamp(x, lo, hi);
+  return x;                       /* it is already walking off this edge on purpose */
+}
+
 /* where this body should head next: straight at him, or to the edge of a hop */
 function navRoute(z){
   if (!NAV.surfs) return null;
   var si = navSurfaceOf(z.x, z.y, NAV.surfs);
+  z.navSurf = si;
   if (si < 0) return null;
   if (NAV.dist[si] === 0) return { direct:true };
-  var opts = NAV.trans[si], best = null, bd = NAV.dist[si], k;
+  var opts = NAV.trans[si], bd = NAV.dist[si], k, m;
+  var dNear = 1e9, nearIdx = -1;
   for (k = 0; k < opts.length; k++){
     var t = opts[k];
-    if (NAV.dist[t.to] < 0) continue;
-    if (NAV.dist[t.to] < bd){ bd = NAV.dist[t.to]; best = t; }
+    if (NAV.dist[t.to] < 0 || NAV.dist[t.to] >= bd) continue;
+    var d = Math.abs(t.px - z.x);
+    if (d < dNear){ dNear = d; nearIdx = k; }
   }
-  if (!best) return { direct:true };            /* no way through: chase him */
-  return { direct:false, t:best };
+  if (nearIdx < 0) return { direct:true };      /* no way through: chase him */
+  /* CYCLE 144: when two exits are just as good and just as close, bodies take
+     different ones instead of queueing for the same edge - that queue was the
+     single line of zombies walking the same route in single file */
+  var cnt = 0, seen = 0;
+  for (m = 0; m < opts.length; m++){
+    var t2 = opts[m];
+    if (NAV.dist[t2.to] < 0 || NAV.dist[t2.to] >= bd) continue;
+    if (Math.abs(t2.px - z.x) <= dNear + 44*K) cnt++;
+  }
+  var pick = cnt > 1 ? ((z.navId || 0) % cnt) : 0;
+  for (m = 0; m < opts.length; m++){
+    var t3 = opts[m];
+    if (NAV.dist[t3.to] < 0 || NAV.dist[t3.to] >= bd) continue;
+    if (Math.abs(t3.px - z.x) > dNear + 44*K) continue;
+    if (seen === pick) return { direct:false, t:t3 };
+    seen++;
+  }
+  return { direct:false, t:opts[nearIdx] };
 }
 
 function updateZombies(dt){
@@ -3640,7 +3676,11 @@ function updateZombies(dt){
         if (Math.random() < 0.3) sfxLeap();
       }
     } else {
-      if (Math.abs(dx) > 6*K) z.vx = z.dir * sp;
+      /* CYCLE 144: on his deck they come at him from their own angle - wide
+         while there is room, closing in as they arrive - instead of every one
+         of them walking the same line to his feet */
+      var aim = dx + (z.flank || 0) * Math.min(Math.abs(dx)*0.5, 100*K);
+      if (Math.abs(aim) > 6*K){ z.vx = (aim > 0 ? 1 : -1) * sp; z.dir = z.vx > 0 ? 1 : -1; }
       else z.vx = 0;
       if (z.onGround && p.y < z.y - 34*K && z.jumpT <= 0 && Math.abs(dx) < 320*K){
         var need = Math.sqrt(2*GRAV*(z.y - p.y + 50*K));
@@ -3678,16 +3718,32 @@ function updateZombies(dt){
     if (z.y > H + 200*K || z.x < -200*K || z.x > G.worldW + 200*K) G.zombies.splice(i, 1);
   }
 
-  /* separation */
-  for (var a = 0; a < G.zombies.length; a++){
-    var z1 = G.zombies[a];
-    for (var b = a+1; b < G.zombies.length; b++){
-      var z2 = G.zombies[b];
-      var sx = z2.x - z1.x;
-      if (Math.abs(sx) < (z1.w + z2.w)*0.42 && Math.abs(z2.y - z1.y) < 30*K){
-        var push = ((z1.w + z2.w)*0.42 - Math.abs(sx)) * 0.25;
-        var s = sx >= 0 ? 1 : -1;
-        z1.x -= push*s*0.5; z2.x += push*s*0.5;
+  /* ---- separation ----
+     CYCLE 145: bodies used to overlap by a sixth of their width and were only
+     nudged a quarter of the way out once a frame, so a crowd read as one
+     shape. Now they keep their own width plus a little air, in two passes so a
+     group settles instead of snapping, and the push is clamped to the deck the
+     body is standing on - a shove must never put one through a deck or off an
+     edge. */
+  for (var pass = 0; pass < 2; pass++){
+    for (var a = 0; a < G.zombies.length; a++){
+      var z1 = G.zombies[a];
+      if (z1.dying) continue;
+      for (var b = a+1; b < G.zombies.length; b++){
+        var z2 = G.zombies[b];
+        if (z2.dying) continue;
+        if (Math.abs(z2.y - z1.y) > 26*K) continue;
+        var sx = z2.x - z1.x, ax2 = Math.abs(sx);
+        var want = (z1.w + z2.w)*0.5 + 3*K;
+        /* a small deadband: correcting the last pixel of overlap is what made a
+           packed crowd vibrate against itself at about 3Hz */
+        if (want - ax2 < 1.5*K) continue;
+        var sgn = ax2 < 0.01 ? (((z1.navId || 0) % 2) ? 1 : -1) : (sx >= 0 ? 1 : -1);
+        var push = (want - ax2) * 0.30;
+        var x1 = z1.x - push*sgn*0.5, x2 = z2.x + push*sgn*0.5;
+        if (z1.onGround) x1 = clampSurf(z1, x1);
+        if (z2.onGround) x2 = clampSurf(z2, x2);
+        z1.x = x1; z2.x = x2;
       }
     }
   }
