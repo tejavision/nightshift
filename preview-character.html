@@ -7411,6 +7411,16 @@ function drawMenuScene(){
   ctx.font = '600 ' + Math.round(10*K) + 'px ' + MONO;
   ctx.fillStyle = 'rgba(150,175,220,0.7)';
   spacedText('SURVIVE THE WAVES', cx, H*0.155 + 32*K, 3*K);
+  /* PREVIEW BUILD ONLY: the title says so, because a screenshot of this page
+     gets shared and would otherwise be taken for the live game. */
+  var pw = 156*K, ph = 24*K, py = H*0.155 + 52*K;
+  ctx.fillStyle = 'rgba(8,28,38,0.88)';
+  rr(cx - pw/2, py - ph/2, pw, ph, 6*K); ctx.fill();
+  ctx.strokeStyle = 'rgba(120,236,248,0.85)'; ctx.lineWidth = 1;
+  rr(cx - pw/2 + 0.5, py - ph/2 + 0.5, pw - 1, ph - 1, 6*K); ctx.stroke();
+  ctx.font = '800 ' + Math.round(9*K) + 'px ' + MONO;
+  ctx.fillStyle = '#78ecf8';
+  spacedText('CHARACTER PREVIEW', cx, py, 1.6*K);
 
   ctx.fillStyle = 'rgba(130,165,255,0.32)';
   ctx.fillRect(cx - 40*K, H*0.155 + 52*K, 80*K, 1);
