@@ -1385,10 +1385,25 @@ function saveCode(){
   for (k in (SAVE.unlocked || {})) if (SAVE.unlocked[k]) u.push(k);
   var ch = [], k2;
   for (k2 in (SAVE.chars || {})) if (SAVE.chars[k2]) ch.push(k2);
+  /* CYCLE 159 (fix 52c): the code also carries the record the profile screen
+     reads - the level reached, the per-level bests, accuracy and the one-time
+     deck hints - so a restore on a new phone does not show LEVEL REACHED 1
+     with 20 levels open, or lose every BEST HERE line. Every added field is
+     optional on load, so a code written before this still works. */
+  var lb = [], lw = 0, k3, wi;
+  for (k3 in (SAVE.levelBest || {})){
+    wi = parseInt(String(k3).replace('w', ''), 10);
+    if (wi > lw && wi <= LEVEL_MAX) lw = wi;
+  }
+  for (wi = 1; wi <= lw; wi++) lb.push(SAVE.levelBest['w' + wi] | 0);
+  var dh = [], k4;
+  for (k4 in (SAVE.dynTut || {})) if (SAVE.dynTut[k4]) dh.push(k4);
   var d = { c: SAVE.coins|0, g: SAVE.gems|0, u: u, b: SAVE.best|0,
             p: SAVE.progress|0, k: SAVE.kills|0, r: SAVE.runs|0,
             e: SAVE.endlessBest|0, h: ch, q: SAVE.char || 'reaper',
-            w: SAVE.gun || 'rifle', s: SAVE.skins || {} };
+            w: SAVE.gun || 'rifle', s: SAVE.skins || {},
+            bl: SAVE.bestLevel|0, lb: lb, tt: SAVE.tutorial|0, dh: dh,
+            sh: SAVE.shots|0, hi: SAVE.hits|0, se: SAVE.secs|0 };
   var json = JSON.stringify(d);
   var b64 = btoa(unescape(encodeURIComponent(json)))
     .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -1447,6 +1462,28 @@ function loadSaveCode(raw){
   if (d.s && typeof d.s === 'object' && Object.prototype.toString.call(d.s) !== '[object Array]'){
     for (var sk in d.s){ if (WEAPONS[sk] && SKIN_COL[d.s[sk]]) SAVE.skins[sk] = d.s[sk]; }
   }
+  /* CYCLE 159 (fix 52c): the rest of the record. Each field is optional, so an
+     older code still loads and simply leaves what it does not carry. The level
+     reached is never shown below the level the code unlocked, because LEVEL
+     REACHED 1 with twenty levels open is the contradiction this fixes. */
+  if (!SAVE.levelBest) SAVE.levelBest = {};
+  if (Object.prototype.toString.call(d.lb) === '[object Array]'){
+    for (i = 0; i < d.lb.length && i < LEVEL_MAX; i++){
+      var lv = num(d.lb[i], 0, 99999999);
+      if (lv > 0) SAVE.levelBest['w' + (i + 1)] = lv;
+    }
+  }
+  if (typeof d.tt !== 'undefined') SAVE.tutorial = num(d.tt, 0, 1);
+  if (Object.prototype.toString.call(d.dh) === '[object Array]'){
+    if (!SAVE.dynTut) SAVE.dynTut = {};
+    for (i = 0; i < d.dh.length; i++){
+      if (typeof d.dh[i] === 'string' && DYN_HINT[d.dh[i]]) SAVE.dynTut[d.dh[i]] = 1;
+    }
+  }
+  if (typeof d.sh !== 'undefined') SAVE.shots = num(d.sh, 0, 99999999);
+  if (typeof d.hi !== 'undefined') SAVE.hits = num(d.hi, 0, 99999999);
+  if (typeof d.se !== 'undefined') SAVE.secs = num(d.se, 0, 99999999);
+  SAVE.bestLevel = Math.max(num(d.bl, 1, LEVEL_MAX), SAVE.progress);
   migrateSave(SAVE);
   persist();
   return null;
@@ -1470,9 +1507,9 @@ function buildCodeBox(){
       'border-radius:14px;padding:16px;">' +
       '<div style="font-size:13px;letter-spacing:2px;color:#9ad06f;margin-bottom:10px;">SAVE CODE</div>' +
       '<div style="font-size:11px;line-height:1.5;color:rgba(150,175,220,0.8);margin-bottom:10px;">' +
-        'Copy this code somewhere safe. Paste it on another install to bring your coins, gems, guns and levels across.' +
+        'Copy this code somewhere safe. Paste it on another install to bring your coins, gems, guns, levels and records across.' +
       '</div>' +
-      '<textarea id="codeboxText" spellcheck="false" style="width:100%;height:96px;box-sizing:border-box;' +
+      '<textarea id="codeboxText" spellcheck="false" style="width:100%;height:132px;box-sizing:border-box;' +
         'background:#05070e;color:#eaf1ff;border:1px solid rgba(120,160,255,0.25);border-radius:8px;' +
         'padding:8px;font-family:inherit;font-size:12px;word-break:break-all;"></textarea>' +
       '<div id="codeboxMsg" style="font-size:11px;min-height:16px;margin:8px 0;color:#ffb347;"></div>' +
