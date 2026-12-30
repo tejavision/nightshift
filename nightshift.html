@@ -7594,12 +7594,26 @@ function drawPause(){
   ctx.fillStyle = 'rgba(158,182,226,0.76)';
   spacedText('LEVEL ' + G.wave + '/' + LEVEL_MAX + '  ·  ' + G.waveLeft + ' LEFT  ·  SCORE ' + G.score,
              W/2, H*0.29 + 30*K, 1.2*K);
+  /* CYCLE 162 (fix 52f): health and the gun in hand are under this overlay as
+     well, and they are the two things a player weighs before deciding to push
+     on or leave. Same colours as the HUD bar, so the read matches what is
+     behind the dim. */
+  var pp = G.player;
+  if (pp && pp.maxHp){
+    var hpF = Math.max(0, Math.min(1, pp.hp / pp.maxHp));
+    var wpn = WEAPONS[pp.weapon] || WEAPONS.rifle;
+    var ammo = pp.reloading ? 'RELOADING' : (pp.mag + '/' + pp.magSize);
+    ctx.font = '700 ' + Math.round(8.5*K) + 'px ' + MONO;
+    ctx.fillStyle = hpF > 0.5 ? '#5b9bff' : (hpF > 0.25 ? '#a259ff' : '#ffb347');
+    spacedText('HP ' + Math.ceil(pp.hp) + '/' + Math.round(pp.maxHp) + '  ·  ' + wpn.name + '  ' + ammo,
+               W/2, H*0.29 + 46*K, 1.4*K);
+  }
   /* what the run has collected, and that leaving does not throw it away: the
      HUD is hidden here, and quitting banks the run the way dying does */
-  drawCurrency(W/2, H*0.29 + 46*K, 'center');
+  drawCurrency(W/2, H*0.29 + 62*K, 'center');
   ctx.font = '600 ' + Math.round(8.5*K) + 'px ' + MONO;
   ctx.fillStyle = 'rgba(165,210,165,0.85)';
-  spacedText('QUITTING KEEPS THEM', W/2, H*0.29 + 64*K, 1.9*K);
+  spacedText('QUITTING KEEPS THEM', W/2, H*0.29 + 80*K, 1.9*K);
   drawButtons();
 }
 
