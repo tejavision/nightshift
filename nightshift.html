@@ -3139,7 +3139,13 @@ function shoot(p){
   if (p.reloading || p.mag <= 0 || p.fireT > 0) return;
   p.mag--;
   p.fireT = Wp.interval;
-  G.shots = (G.shots || 0) + 1;
+  /* CYCLE 160 (fix 52d): a shot is one pull of the trigger, but a shotgun
+     sends seven pellets downrange and every pellet that lands counted a hit,
+     so the profile screen's ACCURACY could read over 100% (a single shotgun
+     pull could bank seven hits against one shot). Count the pellets as the
+     shots instead: accuracy is then the share of pellets that landed, which is
+     a real number and cannot pass 100%. */
+  G.shots = (G.shots || 0) + Math.max(1, (Wp.pellets | 0));
   p.flash = 1;
   p.recoil = 1;
   var i, a, mx, my;
@@ -8112,7 +8118,10 @@ function drawProfile(){
   ctx.fillStyle = 'rgba(150,175,220,0.62)';
   spacedText('LEVEL REACHED  ·  OF ' + LEVEL_MAX, W/2, H*0.29 + 32*K, 1.8*K);
 
-  var acc = (SAVE.shots || 0) > 0 ? Math.round(100*(SAVE.hits || 0)/(SAVE.shots || 1)) + '%' : '-';
+  /* CYCLE 160 (fix 52d): clamped as well, so a save banked before the pellet
+     count fix (hits ahead of shots) reads 100% instead of a number that cannot
+     be true. */
+  var acc = (SAVE.shots || 0) > 0 ? Math.min(100, Math.round(100*(SAVE.hits || 0)/(SAVE.shots || 1))) + '%' : '-';
   var mins = Math.floor((SAVE.secs || 0)/60);
   var rows = [
     ['BEST RUN', num(SAVE.best)],
