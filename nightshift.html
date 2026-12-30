@@ -7879,7 +7879,10 @@ function drawShop(){
   /* pager */
   ctx.font = '700 ' + Math.round(9*K) + 'px ' + MONO;
   ctx.fillStyle = 'rgba(170,190,225,0.85)';
-  ctx.fillText((f.page + 1) + ' / ' + pages + '   ·   ' + list.length + ' SHOWN', W/2, H*0.712);
+  /* CYCLE 166: "7 SHOWN" sat under a page of six cards and read as a count of
+     what was on the screen; it is the number in the filter. PAGE 1/2 and the
+     count now say which is which, on both grids that share this footer. */
+  ctx.fillText('PAGE ' + (f.page + 1) + '/' + pages + '   ·   ' + list.length + ' CHARACTERS', W/2, H*0.712);
   drawButtons();
 }
 
@@ -8102,7 +8105,7 @@ function drawArsenal(){
   }
   ctx.font = '700 ' + Math.round(9*K) + 'px ' + MONO;
   ctx.fillStyle = 'rgba(170,190,225,0.85)';
-  ctx.fillText((f.page + 1) + ' / ' + pages + '   ·   ' + list.length + ' SHOWN', W/2, H*0.712);
+  ctx.fillText('PAGE ' + (f.page + 1) + '/' + pages + '   ·   ' + list.length + ' GUNS', W/2, H*0.712);
   drawButtons();
 }
 
