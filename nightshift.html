@@ -3412,7 +3412,11 @@ function hurtPlayer(dmg, fromX, big, src){
      touches in two and a half seconds was the whole fight - measured: a player
      who backs off and keeps shooting died 11-13s into every boss level and
      never got the kill. */
-  p.invuln = big ? 1.4 : 0.85;
+  /* CYCLE 164 (fix 52h): the GHOST character's PHASE perk - "twice the
+     invulnerability after a hit" - was written on its card and wired to
+     nothing, so a 240-coin character played as a plain scout with slightly
+     better numbers. The perk is the doubling the card promises. */
+  p.invuln = (big ? 1.4 : 0.85) * (p.perk === 'ghost' ? 2 : 1);
   p.hurtT = 1;
   shakeAdd(16*K);
   G.hurtFlash = 1;
