@@ -8044,7 +8044,12 @@ function drawArsenal(){
     ctx.fillText(w.name, x + 8*K, y + 42*K);
     ctx.font = '600 ' + Math.round(7*K) + 'px ' + MONO;
     ctx.fillStyle = 'rgba(150,175,220,0.85)';
-    ctx.fillText(w.cls.toUpperCase() + '  ·  ' + (w.pellets > 1 ? w.pellets + ' PELLETS' : 'SINGLE'), x + 8*K, y + 54*K);
+    /* CYCLE 161 (fix 52e): the pass-through is the sniper's whole reason to
+       exist and it was invisible on the card that asks 40 gems for it, so the
+       trait line says it the way the shotgun's card says its pellets. */
+    var trait = (w.pellets > 1) ? (w.pellets + ' PELLETS')
+              : (w.pierce > 0 ? 'PIERCE ' + w.pierce : 'SINGLE');
+    ctx.fillText(w.cls.toUpperCase() + '  ·  ' + trait, x + 8*K, y + 54*K);
     var st = arsStats(k);
     ctx.font = '600 ' + Math.round(7*K) + 'px ' + MONO;
     for (var si = 0; si < st.length; si++){
