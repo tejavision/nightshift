@@ -8171,6 +8171,32 @@ function drawProfile(){
   ctx.fillStyle = 'rgba(158,182,226,0.74)';
   spacedText('PLAY ANY LEVEL YOU HAVE REACHED', W/2, H*0.545, 1.6*K);
   drawButtons();
+  /* CYCLE 163 (fix 52g): the grid knew which levels he had reached and nothing
+     about how he had done on them, though every level's own best has been
+     recorded since cycle 124 and now travels in the save code. The best sits
+     under the number where there is room for it to be read, and as a dot on the
+     smallest screens. */
+  var lbB = SAVE.levelBest || {};
+  var gBtns = uiButtons(), gi, gb, glv, gBest;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (gi = 0; gi < gBtns.length; gi++){
+    gb = gBtns[gi];
+    if (String(gb.id).indexOf('lv') !== 0) continue;
+    glv = parseInt(String(gb.id).slice(2), 10);
+    if (!glv) continue;
+    gBest = lbB['w' + glv] || 0;
+    if (!gBest) continue;
+    ctx.fillStyle = 'rgba(150,208,111,0.92)';
+    if (K >= 0.8){
+      ctx.font = '700 ' + Math.round(6.5*K) + 'px ' + MONO;
+      ctx.fillText(num(gBest), gb.x + gb.w/2, gb.y + gb.h - 6.5*K);
+    } else {
+      ctx.beginPath();
+      ctx.arc(gb.x + gb.w/2, gb.y + gb.h - 5*K, 1.8*K, 0, Math.PI*2);
+      ctx.fill();
+    }
+  }
 }
 
 /* =====================  win  ===================== */
