@@ -192,30 +192,80 @@ var ART_PREVIEW_SRC = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKkAAADICAY
 /* the drawn body carried the gun in its hand; a swapped-in sprite does not, so
    the gun is drawn on top of it, aimed the same way, with the same muzzle
    flash. Otherwise he would be shooting with empty hands. */
-function drawArtGun(cx, cy, s, dir, aim, w, flash){
-  var u = s;
-  ctx.save();
-  ctx.translate(cx, cy - 30*u);
-  ctx.scale(dir, 1);
+/* The Kenney art is drawn front-on in every pose: there is no side view in
+   the pack to turn into a left or a right facing. So the body is never
+   flipped - the same drawing faces both ways, which means the rim light stays
+   on the light side and no detail jumps across. The direction is carried by
+   the body and the gun instead: he leans into the way he is moving, his weight
+   shifts, and the gun is held out on the side he is facing with the muzzle at
+   the barrel end, so the flash is never behind his back. */
+function drawArtGun(cx, cy, s, dir, aim, flash){
+  var u = s*0.72;
   var a = dir > 0 ? aim : (Math.PI - aim);
-  ctx.rotate(a);
-  ctx.fillStyle = '#3a4152';
-  ctx.fillRect(0, -3*u, 26*u, 5*u);
-  ctx.fillStyle = '#5d677d';
-  ctx.fillRect(0, -3*u, 12*u, 5*u);
+  var shoulderX = cx + dir*6*u, shoulderY = cy - 34*u;
+  var gripX = cx + dir*15*u, gripY = cy - 29*u;
+
+  /* the arm from the shoulder to the grip, so the gun is held and not floating */
+  ctx.save();
+  ctx.strokeStyle = 'rgba(26,34,56,0.95)';
+  ctx.lineWidth = 4.2*u;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(shoulderX, shoulderY);
+  ctx.lineTo(gripX, gripY);
+  ctx.stroke();
   ctx.fillStyle = '#0b1020';
-  ctx.fillRect(6*u, 2*u, 5*u, 7*u);
+  ctx.beginPath(); ctx.arc(gripX, gripY, 2.4*u, 0, Math.PI*2); ctx.fill();
+  ctx.restore();
+
+  ctx.save();
+  ctx.translate(gripX, gripY);
+  ctx.rotate(a);
+  /* receiver */
+  ctx.fillStyle = '#3a4152';
+  ctx.fillRect(-1.5*u, -2.2*u, 10*u, 4.4*u);
+  /* barrel */
+  ctx.fillStyle = '#5d677d';
+  ctx.fillRect(7*u, -1.5*u, 9*u, 3*u);
+  /* grip and magazine */
+  ctx.fillStyle = '#1b2338';
+  ctx.fillRect(-1*u, 1.8*u, 3.4*u, 5*u);
+  ctx.fillRect(3.4*u, 1.8*u, 3*u, 4*u);
+  /* sight */
+  ctx.fillStyle = '#0b1020';
+  ctx.fillRect(1.6*u, -3.6*u, 2.2*u, 1.6*u);
   if (flash > 0.05){
     ctx.globalAlpha = Math.min(1, flash);
-    var fg = ctx.createRadialGradient(28*u, 0, 0, 28*u, 0, 16*u);
+    var fg = ctx.createRadialGradient(17*u, 0, 0, 17*u, 0, 10*u);
     fg.addColorStop(0, 'rgba(255,246,214,0.95)');
-    fg.addColorStop(0.5, 'rgba(255,196,110,0.55)');
+    fg.addColorStop(0.45, 'rgba(255,196,110,0.6)');
     fg.addColorStop(1, 'rgba(255,150,60,0)');
     ctx.fillStyle = fg;
-    ctx.beginPath(); ctx.arc(28*u, 0, 16*u, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(17*u, 0, 10*u, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,236,180,0.9)';
+    ctx.beginPath();
+    ctx.moveTo(16*u, -2.2*u); ctx.lineTo(23*u, 0); ctx.lineTo(16*u, 2.2*u);
+    ctx.closePath(); ctx.fill();
     ctx.globalAlpha = 1;
   }
   ctx.restore();
+}
+
+/* the body itself: no mirroring, a lean and a weight shift instead */
+function drawArtPlayer(cx, cy, s, dir, aim, flash, moving){
+  var a = ART.player;
+  if (!a || !a.img || !a.img.width) return false;
+  var u = s, h = 46*s, w = h*(a.img.width/a.img.height);
+  var lean = dir * (moving ? 0.085 : 0.035);
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(lean);
+  /* he stands a touch toward the way he is facing, so the turn reads in the
+     feet and the shoulders rather than in a flipped copy of the drawing */
+  ctx.drawImage(a.img, -w/2 + dir*1.6*u, -h, w, h);
+  ctx.restore();
+  drawArtGun(cx, cy, s, dir, aim, flash);
+  return true;
 }
 
 function drawArt(key, cx, cy, s, dir, bodyH){
@@ -245,8 +295,7 @@ function drawPlayerSprite(cx, cy, s, o){
   var sw = Math.sin(walk * Math.PI * 2);
   var air = o.onGround === false;
 
-  if (drawArt('player', cx, cy, s, dir, 46)){
-    drawArtGun(cx, cy, s, dir, aim, o.weapon, flash);
+  if (drawArtPlayer(cx, cy, s, dir, aim, flash, Math.abs(walk) > 0.001)){
     return;
   }
 
