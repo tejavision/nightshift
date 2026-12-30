@@ -1726,11 +1726,18 @@ function newPlayerChar(){
   /* CYCLE 155: start the run with the gun he picked in the arsenal, as long
      as he still owns it - a save edited by hand cannot hand him a locked gun */
   var g = (SAVE.gun && WEAPONS[SAVE.gun] && unlocked(SAVE.gun)) ? SAVE.gun : 'rifle';
-  if (g !== p.weapon && WEAPONS[g]){
+  /* CYCLE 165 (fix 52i): this block used to run only when the gun was not the
+     rifle, because newPlayer() already carries a rifle's magazine of 14. That
+     skipped the character's own magazine multiplier for the default gun, so
+     HOARDER ("half again the magazine") carried 14 rounds instead of 21, and
+     MARKSMAN, GLASS and WIDOW kept the full 14 their cards say is smaller. The
+     equipped gun's magazine now always takes the multiplier, and the starting
+     reload time takes the reload multiplier too. */
+  if (WEAPONS[g]){
     p.weapon = g;
     p.magSize = Math.max(1, Math.round(WEAPONS[g].mag*(p.magMul || 1)));
     p.mag = p.magSize;
-    p.reloadMax = WEAPONS[g].reload;
+    p.reloadMax = WEAPONS[g].reload*(p.rlMul || 1);
   }
   return p;
 }
