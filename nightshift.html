@@ -2500,6 +2500,9 @@ var BODY = {
    reachable inside the first three levels of a fresh save. */
 var UNLOCKS = [
   { w:'smg',     coins:45,  gems:0  },
+  /* the pistol comes right after the smg: it is the cheap second gun, and the
+     level-end card hands out unlocks in this order */
+  { w:'sidearm', coins:60,  gems:0  },
   { w:'shotgun', coins:150, gems:0  },
   { w:'magnum',  coins:0,   gems:12 },
   { w:'flamer',  coins:0,   gems:25 },
@@ -2570,7 +2573,11 @@ var WEAPONS = {
      instead of holding the trigger. One shot in 0.85s, five in the magazine,
      and a round that goes through two bodies before it stops. It is the only
      gun with almost no spread, so at range it hits what it is pointed at. */
-  sniper:  { name:'SNIPER',  cls:'sniper', mag:5,  reload:2.10, interval:0.85,  dmg:8, spread:0.006, speed:2600, pellets:1, shake:9.0, kick:95, pierce:2, col:'#bff0ff', wide:2.4 }
+  sniper:  { name:'SNIPER',  cls:'sniper', mag:5,  reload:2.10, interval:0.85,  dmg:8, spread:0.006, speed:2600, pellets:1, shake:9.0, kick:95, pierce:2, col:'#bff0ff', wide:2.4 },
+  /* CYCLE 158: the cheap pistol. Two rounds a shot at a quick tap, twelve in
+     the hand, and a reload short enough to be back in the fight - the gun that
+     is worth carrying before the shotgun is affordable. */
+  sidearm: { name:'SIDEARM', cls:'pistol', mag:12, reload:1.05, interval:0.16,  dmg:2, spread:0.020, speed:1800, pellets:1, shake:2.0, kick:18, col:'#ffe6a8' }
 };
 
 function solids(){
@@ -7842,7 +7849,7 @@ function gunSpark(w, k){
   return (s !== 'steel' && SKIN_COL[s]) ? SKIN_COL[s].spark : '#dfe9ff';
 }
 var ARS_CLASSES = ['all','pistol','smg','rifle','shotgun','sniper','special'];
-var ARS_ORDER = ['rifle','smg','shotgun','magnum','sniper','flamer'];
+var ARS_ORDER = ['rifle','sidearm','smg','shotgun','magnum','sniper','flamer'];
 var ARS_PAGE = 6;
 var ARS_COL = { pistol:'#ffd08a', smg:'#9ad8ff', rifle:'#8fb6ff', shotgun:'#ffb066', sniper:'#bff0ff', special:'#c39bff' };
 function arsGeo(){ return { cwid:W*0.455, chgt:H*0.150, gx:W*0.03, gy:H*0.20, vgap:H*0.010 }; }
