@@ -525,6 +525,20 @@ function drawProfileArm(u, f, P, aim, rec, flash, reloadF){
   ctx.strokeStyle = 'rgba(130,170,255,0.5)';
   ctx.lineWidth = 0.8*u;
   ctx.stroke();
+  /* the seam where the pad meets the body: a hard break, so the arm does not
+     grow out of the torso */
+  ctx.strokeStyle = '#070b16';
+  ctx.lineWidth = 1.5*u;
+  ctx.beginPath();
+  ctx.moveTo(sx - f*2.9*u, sy + 1.6*u);
+  ctx.lineTo(sx + f*1.8*u, sy + 2.8*u);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(150,180,240,0.30)';
+  ctx.lineWidth = 0.6*u;
+  ctx.beginPath();
+  ctx.moveTo(sx - f*2.7*u, sy + 0.9*u);
+  ctx.lineTo(sx + f*1.7*u, sy + 2.1*u);
+  ctx.stroke();
   /* the gun, then the glove over the grip so the hand holds it */
   ctx.save();
   ctx.translate(hx, hy);
@@ -632,10 +646,32 @@ function drawProfilePlayer(cx, cy, s, o){
   ctx.fillStyle = o.thrust ? 'rgba(225,235,255,0.95)' : 'rgba(190,150,255,0.85)';
   ctx.beginPath(); ctx.arc(jx, jy + 8.8*u, 1.5*u, 0, Math.PI*2); ctx.fill();
 
-  /* head: 14.8u across on a 41u body. Helmet dome, a wide visor band standing
-     proud of the front edge, and a lit rim, which is all the game figure's
-     head is too. */
+  /* head: 14.8u across on a 41u body. Four bold shapes, no fiddly detail:
+     the helmet dome, the face set into the front of it with a hard back edge,
+     a visor band across the face, and a crest that breaks the dome silhouette. */
   var hcx = f*0.5*u, hcy = -33.8*u, hr = 7.4*u;
+
+  /* crest first, so it sits behind the dome edge and pokes above it */
+  ctx.save();
+  ctx.translate(hcx, hcy);
+  ctx.scale(f, 1);
+  ctx.fillStyle = P.suit2;
+  ctx.beginPath();
+  ctx.moveTo(-hr*0.50, -hr*0.84);
+  ctx.quadraticCurveTo(-hr*0.08, -hr*1.42, hr*0.62, -hr*0.84);
+  ctx.lineTo(hr*0.46, -hr*0.66);
+  ctx.quadraticCurveTo(-hr*0.04, -hr*1.10, -hr*0.36, -hr*0.66);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(160,190,255,0.6)';
+  ctx.lineWidth = 0.8*u;
+  ctx.beginPath();
+  ctx.moveTo(-hr*0.44, -hr*0.86);
+  ctx.quadraticCurveTo(-hr*0.06, -hr*1.38, hr*0.58, -hr*0.86);
+  ctx.stroke();
+  ctx.restore();
+
+  /* the helmet dome */
   var hg = ctx.createRadialGradient(hcx + f*2.8*u, hcy - 3.6*u, 1.0*u, hcx, hcy, hr*1.2);
   hg.addColorStop(0, P.suit2);
   hg.addColorStop(0.60, P.suit);
@@ -645,27 +681,63 @@ function drawProfilePlayer(cx, cy, s, o){
   ctx.strokeStyle = 'rgba(90,120,200,0.55)';
   ctx.lineWidth = 0.9*u;
   ctx.stroke();
-  /* visor: a wide band across the front of the head, cyan with a bright rim */
-  var vx = hcx + f*hr*0.10, vy = hcy - hr*0.10;
-  var vg = ctx.createLinearGradient(vx, vy - 2.0*u, vx + f*hr*1.0, vy + 2.6*u);
+
+  /* the face, set into the front of the dome. Clipped to the head, so the
+     helmet edge is the hard break at the jaw and at the brow. */
+  ctx.save();
+  ctx.beginPath(); ctx.arc(hcx, hcy, hr, 0, Math.PI*2); ctx.clip();
+  ctx.fillStyle = '#2d3852';
+  ctx.beginPath();
+  ctx.moveTo(hcx - f*hr*0.18, hcy - hr*0.40);
+  ctx.lineTo(hcx + f*hr*1.10, hcy - hr*0.40);
+  ctx.lineTo(hcx + f*hr*1.10, hcy + hr*0.86);
+  ctx.lineTo(hcx - f*hr*0.18, hcy + hr*0.86);
+  ctx.closePath();
+  ctx.fill();
+  /* jaw shadow at the bottom of the face */
+  ctx.fillStyle = 'rgba(8,12,24,0.75)';
+  ctx.beginPath();
+  ctx.ellipse(hcx + f*hr*0.60, hcy + hr*0.86, hr*0.72, hr*0.30, 0, 0, Math.PI*2);
+  ctx.fill();
+  /* cheek line */
+  ctx.strokeStyle = 'rgba(12,18,32,0.55)';
+  ctx.lineWidth = 0.7*u;
+  ctx.beginPath();
+  ctx.moveTo(hcx + f*hr*0.20, hcy + hr*0.40);
+  ctx.lineTo(hcx + f*hr*1.05, hcy + hr*0.34);
+  ctx.stroke();
+  ctx.restore();
+
+  /* the hard break where the helmet meets the face: a dark edge down the back
+     of the face, so the helmet reads as a shell and not as paint */
+  ctx.strokeStyle = '#070b16';
+  ctx.lineWidth = 1.5*u;
+  ctx.beginPath();
+  ctx.moveTo(hcx - f*hr*0.18, hcy - hr*0.40);
+  ctx.lineTo(hcx - f*hr*0.18, hcy + hr*0.84);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(150,180,240,0.28)';
+  ctx.lineWidth = 0.6*u;
+  ctx.beginPath();
+  ctx.moveTo(hcx - f*hr*0.10, hcy - hr*0.38);
+  ctx.lineTo(hcx - f*hr*0.10, hcy + hr*0.82);
+  ctx.stroke();
+
+  /* visor: a wide band across the face, standing just proud of the front edge */
+  var vx = hcx + f*hr*0.02, vy = hcy - hr*0.08;
+  var vg = ctx.createLinearGradient(vx, vy - 2.0*u, vx + f*hr*1.05, vy + 2.6*u);
   vg.addColorStop(0, '#8ef0ff');
   vg.addColorStop(1, P.visor);
   ctx.fillStyle = vg;
   ctx.save();
   ctx.translate(vx, vy);
-  ctx.rotate(f*0.12);
-  rrF(f*0.1*u, -1.8*u, f*6.9*u, 3.6*u, 1.7*u);
+  ctx.rotate(f*0.10);
+  rrF(f*0.2*u, -1.8*u, f*7.2*u, 3.6*u, 1.7*u);
   ctx.fill();
   ctx.fillStyle = 'rgba(255,255,255,0.85)';
-  rrF(f*1.7*u, -1.3*u, f*2.8*u, 1.2*u, 0.55*u);
+  rrF(f*1.9*u, -1.3*u, f*3.0*u, 1.2*u, 0.55*u);
   ctx.fill();
   ctx.restore();
-  /* helmet crest, a short ridge over the crown and back */
-  ctx.strokeStyle = 'rgba(150,180,255,0.45)';
-  ctx.lineWidth = 1.4*u;
-  ctx.beginPath();
-  ctx.arc(hcx, hcy, hr*0.76, Math.PI*1.12, Math.PI*1.78);
-  ctx.stroke();
 
   /* the arm and the gun, in front of the body */
   drawProfileArm(u, f, P, aim, rec, flash, reloadF);
