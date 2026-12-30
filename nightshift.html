@@ -2502,7 +2502,8 @@ var UNLOCKS = [
   { w:'smg',     coins:45,  gems:0  },
   { w:'shotgun', coins:150, gems:0  },
   { w:'magnum',  coins:0,   gems:12 },
-  { w:'flamer',  coins:0,   gems:25 }
+  { w:'flamer',  coins:0,   gems:25 },
+  { w:'sniper',  coins:0,   gems:40 }
 ];
 function unlocked(w){ return w === 'rifle' || !!(SAVE.unlocked && SAVE.unlocked[w]); }
 /* the wallet he is looking at is the banked save plus what this run has
@@ -2564,7 +2565,12 @@ var WEAPONS = {
      round drops a runner and staggers a brute - and the flamer is a short,
      wide spray that only reaches across a room. */
   magnum:  { name:'MAGNUM',  cls:'pistol',  mag:6,  reload:1.70, interval:0.46,  dmg:5, spread:0.015, speed:2100, pellets:1, shake:8.0, kick:78, col:'#ffd08a', wide:3.2, pierce:1 },
-  flamer:  { name:'FLAMER',  cls:'special', mag:60, reload:2.30, interval:0.040, dmg:1, spread:0.290, speed:640,  pellets:1, shake:1.0, kick:5,  range:340, col:'#ffb066' }
+  flamer:  { name:'FLAMER',  cls:'special', mag:60, reload:2.30, interval:0.040, dmg:1, spread:0.290, speed:640,  pellets:1, shake:1.0, kick:5,  range:340, col:'#ffb066' },
+  /* CYCLE 157: the sniper he asked for - the first gun that rewards aiming
+     instead of holding the trigger. One shot in 0.85s, five in the magazine,
+     and a round that goes through two bodies before it stops. It is the only
+     gun with almost no spread, so at range it hits what it is pointed at. */
+  sniper:  { name:'SNIPER',  cls:'sniper', mag:5,  reload:2.10, interval:0.85,  dmg:8, spread:0.006, speed:2600, pellets:1, shake:9.0, kick:95, pierce:2, col:'#bff0ff', wide:2.4 }
 };
 
 function solids(){
@@ -6984,9 +6990,9 @@ function uiButtons(){
     list.push({ id:'back', label:'BACK', x:W/2 - 112*K, y:H*0.795, w:224*K, h:40*K });
   } else if (G.state === 'arsenal'){
     var f3 = arsFilt();
-    var cw3 = W*0.145, gap3 = W*0.008;
+    var cw3 = W*0.124, gap3 = W*0.007;
     for (var qi = 0; qi < ARS_CLASSES.length; qi++){
-      list.push({ id:'arc:' + ARS_CLASSES[qi], label:'', x:W*0.045 + qi*(cw3 + gap3), y:H*0.145, w:cw3, h:22*K });
+      list.push({ id:'arc:' + ARS_CLASSES[qi], label:'', x:W*0.048 + qi*(cw3 + gap3), y:H*0.145, w:cw3, h:22*K });
     }
     var alst = arsList();
     var st3 = f3.page*ARS_PAGE;
@@ -7835,10 +7841,10 @@ function gunSpark(w, k){
   var s = gunSkin(k);
   return (s !== 'steel' && SKIN_COL[s]) ? SKIN_COL[s].spark : '#dfe9ff';
 }
-var ARS_CLASSES = ['all','pistol','smg','rifle','shotgun','special'];
-var ARS_ORDER = ['rifle','smg','shotgun','magnum','flamer'];
+var ARS_CLASSES = ['all','pistol','smg','rifle','shotgun','sniper','special'];
+var ARS_ORDER = ['rifle','smg','shotgun','magnum','sniper','flamer'];
 var ARS_PAGE = 6;
-var ARS_COL = { pistol:'#ffd08a', smg:'#9ad8ff', rifle:'#8fb6ff', shotgun:'#ffb066', special:'#c39bff' };
+var ARS_COL = { pistol:'#ffd08a', smg:'#9ad8ff', rifle:'#8fb6ff', shotgun:'#ffb066', sniper:'#bff0ff', special:'#c39bff' };
 function arsGeo(){ return { cwid:W*0.455, chgt:H*0.150, gx:W*0.03, gy:H*0.20, vgap:H*0.010 }; }
 function arsFilt(){
   if (!G.arsF) G.arsF = { cls:'all', page:0 };
@@ -7912,6 +7918,13 @@ function drawGunGlyph(cx, cy, u, cls, tint, dim){
     bx(-16, 3, 8, 13, dark);
     bx(10, 3, 6, 9, dark);
     bx(22, -6, 6, 4, dark);
+  } else if (cls === 'sniper'){
+    bx(-46, -2, 72, 5);
+    bx(-46, -2, 16, 7);
+    bx(-8, -12, 22, 6);
+    bx(-2, -6, 4, 5, dark);
+    bx(-18, 3, 8, 12, dark);
+    bx(20, -6, 8, 4, dark);
   } else if (cls === 'shotgun'){
     bx(-42, -5, 64, 9);
     bx(-10, 4, 16, 5, dark);
@@ -7939,10 +7952,10 @@ function drawArsenal(){
   ctx.fillText('COIN ' + num(walletCoins()) + '   ·   GEM ' + num(walletGems()), W/2, H*0.075 + 26*K);
   /* class chips */
   var f = arsFilt(), i;
-  var cw = W*0.145, gap = W*0.008, rowY = H*0.145;
+  var cw = W*0.124, gap = W*0.007, rowY = H*0.145;
   for (i = 0; i < ARS_CLASSES.length; i++){
     var on = f.cls === ARS_CLASSES[i];
-    var cx = W*0.045 + i*(cw + gap);
+    var cx = W*0.048 + i*(cw + gap);
     ctx.fillStyle = on ? 'rgba(90,140,255,0.85)' : 'rgba(30,40,66,0.85)';
     rr(cx, rowY, cw, 22*K, 6*K); ctx.fill();
     ctx.font = '700 ' + Math.round(7.5*K) + 'px ' + MONO;
