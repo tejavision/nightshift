@@ -7011,9 +7011,12 @@ function uiButtons(){
     var prog = SAVE.progress || 1;
     var by = H*0.42;
     if (prog > 1){
-      list.push({ id:'continue', label:'CONTINUE  LEVEL ' + prog, x:W/2-104*K, y:by, w:208*K, h:52*K, primary:true });
+      /* CYCLE 168: the double space in these two labels rendered as a wide gap
+         that pushed the level number to the edge of the button; the middot is
+         the separator the rest of the game already uses ("LEVEL 7/20 · 17 LEFT") */
+      list.push({ id:'continue', label:'CONTINUE · LEVEL ' + prog, x:W/2-104*K, y:by, w:208*K, h:52*K, primary:true });
       list.push({ id:'newrun', label: newrunArm > 0 ? 'CONFIRM RESET' : 'NEW RUN', x:W/2-104*K, y:by+62*K, w:208*K, h:40*K });
-      list.push({ id:'endless', label:'ENDLESS  90s', x:W/2-104*K, y:by+112*K, w:208*K, h:40*K });
+      list.push({ id:'endless', label:'ENDLESS · 90s', x:W/2-104*K, y:by+112*K, w:208*K, h:40*K });
       list.push({ id:'profile', label:'PROFILE', x:W/2-104*K, y:by+162*K, w:208*K, h:40*K });
       list.push({ id:'shop', label:'CHARACTERS', x:W/2-108*K, y:by+212*K, w:104*K, h:40*K });
       list.push({ id:'arsenal', label:'ARSENAL', x:W/2+4*K, y:by+212*K, w:104*K, h:40*K });
@@ -7368,9 +7371,21 @@ function drawButtons(){
     ctx.strokeStyle = b.primary ? 'rgba(150,185,255,0.85)' : 'rgba(120,150,220,0.40)';
     ctx.lineWidth = b.primary ? 1.6 : 1;
     rr(b.x + 0.5, b.y + 0.5, b.w - 1, b.h - 1, 10*K); ctx.stroke();
-    ctx.font = (b.primary ? '800 ' : '700 ') + Math.round((b.primary ? 17 : 12.5)*K) + 'px ' + MONO;
+    /* CYCLE 168 (fix 52j): a label wider than its button spilled outside the
+       plate - "CONTINUE  LEVEL 7" ran about 30px past the right edge on the
+       title. Any label that would not fit is now scaled down, size and letter
+       spacing together, until it does; labels that already fit are untouched. */
+    var bFont = (b.primary ? 17 : 12.5), bSp = (b.primary ? 3.2 : 1.8);
+    ctx.font = (b.primary ? '800 ' : '700 ') + Math.round(bFont*K) + 'px ' + MONO;
+    var bWant = ctx.measureText(b.label).width + bSp*K*Math.max(0, b.label.length - 1);
+    var bMax = b.w - 16*K;
+    if (bWant > bMax && bWant > 0){
+      var bFit = bMax / bWant;
+      bFont *= bFit; bSp *= bFit;
+      ctx.font = (b.primary ? '800 ' : '700 ') + Math.round(bFont*K) + 'px ' + MONO;
+    }
     ctx.fillStyle = b.primary ? '#eef4ff' : 'rgba(200,215,245,0.9)';
-    spacedText(b.label, b.x + b.w/2, b.y + b.h/2 + 0.5*K, (b.primary ? 3.2 : 1.8)*K);
+    spacedText(b.label, b.x + b.w/2, b.y + b.h/2 + 0.5*K, bSp*K);
     ctx.restore();
   }
 }
