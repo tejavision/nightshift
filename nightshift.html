@@ -7548,11 +7548,14 @@ function drawTitle(){
     ctx.textBaseline = 'middle';
     /* CYCLE 130 (fix 84): on a short screen this line lands on the scene art */
     ctx.font = '600 ' + Math.round(10*K) + 'px ' + MONO;
-    var bw4 = ctx.measureText('BEST ' + num(G.best)).width + 26*K;
+    /* CYCLE 167: BEST alone on the title, the death card and the win card did
+       not say best of what, next to a level number. The profile screen already
+       calls this BEST RUN, so all three say it too. */
+    var bw4 = ctx.measureText('BEST RUN ' + num(G.best)).width + 26*K;
     ctx.fillStyle = 'rgba(5,8,16,0.62)';
     rr(W/2 - bw4/2, by - 11*K, bw4, 22*K, 8*K); ctx.fill();
     ctx.fillStyle = 'rgba(178,198,236,0.88)';
-    spacedText('BEST ' + num(G.best), W/2, by, 2.4*K);
+    spacedText('BEST RUN ' + num(G.best), W/2, by, 2.4*K);
   }
   /* CYCLE 126 (fix 67): nothing on the title said which build he is playing */
   ctx.textAlign = 'center';
@@ -7726,7 +7729,7 @@ function drawOver(){
     ctx.fillStyle = nbg;
     spacedText('NEW BEST', cx, cy0 + 60*K, 2.8*K);
   } else {
-    spacedText('BEST ' + num(G.best), cx, cy0 + 60*K, 2.0*K);
+    spacedText('BEST RUN ' + num(G.best), cx, cy0 + 60*K, 2.0*K);
   }
   drawCurrency(cx, cy0 + 76*K, 'center');
 
@@ -8276,7 +8279,7 @@ function drawWin(){
   ctx.font = '600 ' + Math.round(9.5*K) + 'px ' + MONO;
   ctx.fillStyle = 'rgba(150,175,220,0.62)';
   spacedText('SCORE', cx, H*0.455, 2.6*K);
-  spacedText(G.kills + ' KILLS  ·  ' + (G.bestShown ? 'NEW BEST' : 'BEST ' + G.best), cx, H*0.495, 1.8*K);
+  spacedText(G.kills + ' KILLS  ·  ' + (G.bestShown ? 'NEW BEST' : 'BEST RUN ' + G.best), cx, H*0.495, 1.8*K);
   drawCurrency(cx, H*0.535, 'center');
 
   drawButtons();
