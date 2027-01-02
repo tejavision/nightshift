@@ -1317,7 +1317,7 @@ var G = {
 /* CYCLE 149: the stamp on the title read 1.0.2 while the Play build was 1.0.3,
    so the one place he could check the version was lying. Bump this with every
    delivery, in the same step that builds the bundle. */
-var GAME_VER = '1.0.4';
+var GAME_VER = '1.0.5';
 var SAVE = { best:0, bestLevel:1, coins:0, gems:0, kills:0, runs:0, tutorial:0, progress:1, unlocked:{}, endlessBest:0, dynTut:{}, levelBest:{}, gun:'rifle', skins:{} };
 /* CYCLE 138 (fix 51): the save file had no version, so a build that added a
    field had no way to tell an old file from a new one and no place to put a
@@ -1369,6 +1369,15 @@ loadSave();
 try {
   G.settings.shake = localStorage.getItem('nightshift.shake') !== '0';
   G.settings.sound = localStorage.getItem('nightshift.sound') !== '0';
+  /* CYCLE 71 (fix 53c): the other five settings were written to storage every
+     time he changed one and never read back, so LEFT THUMB, TAKE LESS DAMAGE,
+     FEWER EFFECTS, DAMAGE NUMBERS and FLY BUTTON all reset to off on every
+     launch of the game. saveSetting writes '1' or '0', so '1' is the on value. */
+  G.settings.lefty = localStorage.getItem('nightshift.lefty') === '1';
+  G.settings.assist = localStorage.getItem('nightshift.assist') === '1';
+  G.settings.calm = localStorage.getItem('nightshift.calm') === '1';
+  G.settings.dmgNum = localStorage.getItem('nightshift.dmgNum') === '1';
+  G.settings.jumpBtn = localStorage.getItem('nightshift.jumpBtn') === '1';
 } catch(e) { }
 
 /* =====================  CYCLE 148 (fix 52): the save code  =====================
@@ -1446,7 +1455,10 @@ function loadSaveCode(raw){
       if (typeof cid === 'string' && PLAYER_BY_ID[cid]) SAVE.chars[cid] = true;
     }
   }
-  if (typeof d.q === 'string' && PLAYER_BY_ID[d.q]) SAVE.char = d.q;
+  /* CYCLE 75 (fix 53g): the gun in a code is only taken when the code also
+     unlocks it, and the character was taken on its name alone - an edited code
+     could equip a 240 coin character nobody paid for. Same rule for both. */
+  if (typeof d.q === 'string' && PLAYER_BY_ID[d.q] && ownsChar(d.q)) SAVE.char = d.q;
   /* CYCLE 156: the code carries the loadout too. Both fields are optional, so
      a code written before them still loads - it just leaves the rifle and the
      steel skin in place. */
@@ -1485,6 +1497,11 @@ function loadSaveCode(raw){
   if (typeof d.se !== 'undefined') SAVE.secs = num(d.se, 0, 99999999);
   SAVE.bestLevel = Math.max(num(d.bl, 1, LEVEL_MAX), SAVE.progress);
   migrateSave(SAVE);
+  /* CYCLE 64 (fix 52v): the title, the death card and the win card all read
+     G.best, and only a fresh load ever set it from the save. Restoring a code
+     left it at whatever the old install had, so a restored best run of 98,765
+     was invisible on the title and the death card said BEST RUN 0. */
+  G.best = SAVE.best;
   persist();
   return null;
 }
@@ -3020,6 +3037,12 @@ function endEndless(byDeath){
   G.deadT = 0;
   if (G.score > (SAVE.endlessBest || 0)) SAVE.endlessBest = G.score;
   SAVE.kills += G.kills; SAVE.coins += G.coins; SAVE.gems += G.gems; SAVE.runs++;
+  /* CYCLE 67 (fix 52y): dying on a level banks the shots, hits and seconds into
+     the profile's ACCURACY and TIME, and ending an endless run banked none of
+     them, so a whole mode was missing from two of the profile's numbers. */
+  SAVE.shots = (SAVE.shots || 0) + (G.shots || 0);
+  SAVE.hits = (SAVE.hits || 0) + (G.hits || 0);
+  SAVE.secs = (SAVE.secs || 0) + (G.runT || 0);
   persist();
 }
 function nearestEnemy(p){
@@ -3067,7 +3090,8 @@ function killerHint(){
   if (k.indexOf('slam') >= 0 || k.indexOf('smash') >= 0) return 'JUMP THE GROUND WAVE';
   if (k.indexOf('deck') >= 0) return 'DECKS PULSE BEFORE THEY GO';
   if (k.indexOf('bomb') >= 0 || k.indexOf('thrower') >= 0) return 'WATCH THE ARC, NOT THE THROWER';
-  if (k.indexOf('tyrant') >= 0 || k.indexOf('boss') >= 0) return 'THE BOSS HURTS ON CONTACT';
+  /* CYCLE 73 (fix 53e): the boss is ALPHA in every other line of the game */
+  if (k.indexOf('tyrant') >= 0 || k.indexOf('boss') >= 0) return 'ALPHA HURTS ON CONTACT';
   return '';
 }
 
@@ -4863,6 +4887,16 @@ function updateParts(dt){
 }
 
 function update(dt){
+  /* CYCLE 58 (fix 52p): a message has to fade wherever it is shown. This
+     timer sat below the live-run gate, so a message raised on a menu would
+     have stayed on the screen for good. */
+  if (G.toast > 0) G.toast = Math.max(0, G.toast - dt);
+  if (G.toast <= 0 && G.toastQ && G.toastQ.length){ G.toastText = G.toastQ.shift(); G.toast = 1.9; }
+  /* CYCLE 59 (fix 52q): the CONFIRM QUIT arm on the pause screen never expired.
+     It was decremented inside the title branch, and update() returns for pause
+     before it gets there, so one tap left the button reading CONFIRM QUIT for
+     good - the arm is a three second window, not a permanent state. */
+  if (quitArm > 0) quitArm = Math.max(0, quitArm - dt);
   if (G.state === 'pause') return;
   G.t += dt;
   if (G.streakT > 0){ G.streakT -= dt; if (G.streakT <= 0){ G.streakT = 0; G.streakN = 0; } }
@@ -4888,7 +4922,6 @@ function update(dt){
   if (G.state === 'title'){
     /* the NEW RUN arm times out, so a stray tap does not leave a live button */
     if (newrunArm > 0) newrunArm = Math.max(0, newrunArm - dt);
-    if (quitArm > 0) quitArm = Math.max(0, quitArm - dt);
     return;
   }
   if (G.state === 'over'){
@@ -4915,8 +4948,6 @@ function update(dt){
   if (G.waveBanner > 0) G.waveBanner = Math.max(0, G.waveBanner - dt);
   G.runT = (G.runT || 0) + dt;
 
-  if (G.toast > 0) G.toast = Math.max(0, G.toast - dt);
-  if (G.toast <= 0 && G.toastQ && G.toastQ.length){ G.toastText = G.toastQ.shift(); G.toast = 1.9; }
 
   updateDyn(dt);
   if (G.pops && G.pops.length){
@@ -6722,7 +6753,21 @@ function drawHUD(){
     }
   }
 
-  if (G.toast > 0){
+  ctx.restore();
+}
+
+/* CYCLE 58 (fix 52p): every message about spending - RECRUITED, EQUIPPED,
+   UNLOCKED, NOT ENOUGH - was drawn inside the HUD, and the shop, the arsenal
+   and the profile each paint a full-screen background after it, so all of it
+   was invisible on the very screens where the coins and diamonds are spent.
+   The message is drawn last now, over whatever screen is up. */
+function drawToast(){
+  if (G.toast <= 0) return;
+  /* a menu screen keeps its top rows busy with the header, the wallet and the
+     filter chips, so there the message sits in the empty band under the last
+     button; during a run it stays where it has always been */
+  var ty = (G.state === 'title' || G.state === 'settings' || G.state === 'profile' ||
+            G.state === 'shop' || G.state === 'arsenal') ? H - 40*K : H*0.195;
     ctx.globalAlpha = Math.min(1, G.toast/0.45);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -6731,7 +6776,7 @@ function drawHUD(){
     var bigT = G.toastBig && G.toastText === 'ALPHA DOWN';
     ctx.font = (bigT ? '800 ' : '700 ') + Math.round((bigT ? 20 : 11)*K) + 'px ' + MONO;
     ctx.fillStyle = bigT ? '#ff8fd8' : '#bfe0ff';
-    spacedText(G.toastText, W/2, H*0.195, (bigT ? 5 : 2.6)*K);
+    spacedText(G.toastText, W/2, ty, (bigT ? 5 : 2.6)*K);
     /* CYCLE 134 (fix 74): every message was bare caps; a small mark says what
        kind of news it is before the words are read */
     if (!bigT){
@@ -6740,7 +6785,7 @@ function drawHUD(){
       /* spacedText adds 2.6K of tracking per gap, so the glyph has to sit
          outside that width or it lands on the first letter */
       var tw2 = ctx.measureText(tt).width + Math.max(0, tt.length - 1)*2.6*K;
-      var gx2 = W/2 - tw2*0.5 - 13*K, gy2 = H*0.195;
+      var gx2 = W/2 - tw2*0.5 - 13*K, gy2 = ty;
       ctx.save();
       ctx.fillStyle = warn ? 'rgba(255,180,120,0.9)' : 'rgba(160,205,255,0.9)';
       if (warn){
@@ -6755,8 +6800,6 @@ function drawHUD(){
       ctx.restore();
     }
     ctx.globalAlpha = 1;
-  }
-  ctx.restore();
 }
 
 /* the two currencies, drawn the same way everywhere */
@@ -7105,14 +7148,19 @@ function uiButtons(){
     list.push({ id:'quit', label:'MENU', x:W/2-108*K, y:H*0.645+58*K, w:216*K, h:40*K });
   } else if (G.state === 'pause'){
     list.push({ id:'resume', label:'RESUME', x:W/2-108*K, y:H*0.42, w:216*K, h:50*K, primary:true });
-    list.push({ id:'restart', label:'RESTART LEVEL', x:W/2-108*K, y:H*0.42+60*K, w:216*K, h:42*K });
+    /* in endless there is no level to restart, only the run */
+    list.push({ id:'restart', label:(G.mode === 'endless' ? 'RESTART RUN' : 'RESTART LEVEL'), x:W/2-108*K, y:H*0.42+60*K, w:216*K, h:42*K });
     /* mute without leaving the run: he plays in places where sound is not welcome */
     list.push({ id:'sound', label:'SOUND   ' + (G.settings.sound ? 'ON' : 'OFF'), x:W/2-108*K, y:H*0.42+110*K, w:216*K, h:42*K });
     /* CYCLE 128 (fix 22): coins had no use once both coin guns were bought.
        A heal mid-run is the sink, priced so it cannot be spammed. */
     var canHeal = G.coins >= 30 && G.player && G.player.hp < G.player.maxHp;
     if (canHeal){
-      list.push({ id:'heal', label:'HEAL 25  ·  30 COINS', x:W/2-108*K, y:H*0.42+160*K, w:216*K, h:42*K });
+      /* CYCLE 62 (fix 52t): the button said HEAL 25 and the heal clamps at full
+         health, so at 90/100 it took 30 coins for 10 health. The label now says
+         what he will actually get. */
+      var healAmt = Math.min(25, Math.ceil(G.player.maxHp - G.player.hp));
+      list.push({ id:'heal', label:'HEAL ' + healAmt + '  ·  30 COINS', x:W/2-108*K, y:H*0.42+160*K, w:216*K, h:42*K });
     }
     list.push({ id:'quit', label: quitArm > 0 ? 'CONFIRM QUIT' : 'QUIT TO MENU', x:W/2-108*K, y:H*0.42+(canHeal ? 210 : 160)*K, w:216*K, h:42*K });
   } else if (G.state === 'play'){
@@ -7180,7 +7228,15 @@ function doButton(id){
   if (id.indexOf('arbuy:') === 0){
     var gb = id.slice(6);
     if (buyGun(gb)){ equipGun(gb); toast(WEAPONS[gb].name + ' UNLOCKED'); }
-    else toast(canAfford(arsPrice(gb) || {}) ? 'LOCKED' : 'NOT ENOUGH');
+    else {
+      /* CYCLE 63 (fix 52u): "NOT ENOUGH" did not even say of what, on the one
+         screen where guns cost coins or diamonds */
+      var prA = arsPrice(gb);
+      if (prA && !canAfford(prA)){
+        var shortA = prA.coins ? (prA.coins - walletCoins()) : (prA.gems - walletGems());
+        toast('NEED ' + num(Math.max(0, shortA)) + ' MORE ' + (prA.coins ? 'COINS' : 'DIAMONDS'));
+      } else toast('LOCKED');
+    }
     return;
   }
   if (id.indexOf('areq:') === 0){
@@ -7201,7 +7257,12 @@ function doButton(id){
   if (id.indexOf('buy:') === 0){
     var bid = id.slice(4);
     if (buyChar(bid)){ toast((PLAYER_BY_ID[bid].name) + ' RECRUITED'); equipChar(bid); }
-    else toast('NOT ENOUGH COINS');
+    else {
+      /* CYCLE 63 (fix 52u): NOT ENOUGH COINS left him to do the subtraction
+         himself on the screen that is all about saving up */
+      var needC = Math.max(0, charPrice(PLAYER_BY_ID[bid] || {}) - SAVE.coins);
+      toast(needC > 0 ? 'NEED ' + num(needC) + ' MORE COINS' : 'NOT ENOUGH COINS');
+    }
     return;
   }
   if (id.indexOf('use:') === 0){
@@ -7314,6 +7375,12 @@ function doButton(id){
        were the only thing still going in the bin. Guarded on a live run so the
        MENU button on the death or win card cannot count the same run twice. */
     if ((G.state === 'pause' || G.state === 'play') && G.player) bankRun();
+    /* CYCLE 68 (fix 52z): a run's coins and diamonds are banked into the save
+       when it ends, and G.coins kept its own copy, so the arsenal's wallet -
+       save plus run - counted them twice. A run that ended with 40 coins showed
+       40 extra and a 45 coin gun took only 5 out of the save. Leaving the run
+       for the title clears the run's purse; startGame already does the same. */
+    G.coins = 0; G.gems = 0;
     G.state = 'title';
     G.player = null;
     G.zombies = []; G.bullets = []; G.bombs = []; G.pickups = [];
@@ -7453,7 +7520,9 @@ function drawMenuScene(){
   ctx.fillStyle = 'rgba(158,182,226,0.76)';
   spacedText('PUSH UP TO FLY  ·  HOLD TO CLIMB', cx, H*0.305 + 19*K, 1.4*K);
   spacedText('RIGHT THUMB AIMS AND FIRES', cx, H*0.305 + 36*K, 1.4*K);
-  spacedText('WASD + MOUSE ON A LAPTOP', cx, H*0.305 + 53*K, 1.4*K);
+  /* CYCLE 74 (fix 53f): reloading is automatic when the magazine empties, but R
+     reloads early - the card names the keyboard, so it names the key */
+  spacedText('WASD + MOUSE ON A LAPTOP  ·  R RELOADS', cx, H*0.305 + 53*K, 1.4*K);
 }
 
 /* =====================  character sheet  ===================== */
@@ -7621,8 +7690,13 @@ function drawPause(){
      overlay - so it goes on the same line (PORT cycles 41+58) */
   ctx.font = '600 ' + Math.round(8.5*K) + 'px ' + MONO;
   ctx.fillStyle = 'rgba(158,182,226,0.76)';
-  spacedText('LEVEL ' + G.wave + '/' + LEVEL_MAX + '  ·  ' + G.waveLeft + ' LEFT  ·  SCORE ' + G.score,
-             W/2, H*0.29 + 30*K, 1.2*K);
+  /* CYCLE 56 (fix 52n): the pause screen was written for the campaign, so
+     pausing an endless run read "LEVEL 1/20" and never showed the clock - the
+     one number that mode is about. It now says what the run actually is. */
+  var pauseLine = (G.mode === 'endless')
+    ? 'ENDLESS  ' + Math.max(0, Math.ceil(G.endlessT)) + 's  ·  ' + G.waveLeft + ' LEFT  ·  SCORE ' + G.score
+    : 'LEVEL ' + G.wave + '/' + LEVEL_MAX + '  ·  ' + G.waveLeft + ' LEFT  ·  SCORE ' + G.score;
+  spacedText(pauseLine, W/2, H*0.29 + 30*K, 1.2*K);
   /* CYCLE 162 (fix 52f): health and the gun in hand are under this overlay as
      well, and they are the two things a player weighs before deciding to push
      on or leave. Same colours as the HUD bar, so the read matches what is
@@ -7634,7 +7708,9 @@ function drawPause(){
     var ammo = pp.reloading ? 'RELOADING' : (pp.mag + '/' + pp.magSize);
     ctx.font = '700 ' + Math.round(8.5*K) + 'px ' + MONO;
     ctx.fillStyle = hpF > 0.5 ? '#5b9bff' : (hpF > 0.25 ? '#a259ff' : '#ffb347');
-    spacedText('HP ' + Math.ceil(pp.hp) + '/' + Math.round(pp.maxHp) + '  ·  ' + wpn.name + '  ' + ammo,
+    /* CYCLE 60 (fix 52r): fuel is the other bar the HUD carries and this overlay
+       hides, and it is the number that decides whether he can leave a bad spot */
+    spacedText('HP ' + Math.ceil(pp.hp) + '/' + Math.round(pp.maxHp) + '  ·  FUEL ' + Math.round(pp.fuel) + '  ·  ' + wpn.name + '  ' + ammo,
                W/2, H*0.29 + 46*K, 1.4*K);
   }
   /* what the run has collected, and that leaving does not throw it away: the
@@ -7715,6 +7791,18 @@ function drawOver(){
   /* CYCLE 114 (fix 2): what killed him, from the damage log */
   if (G.killer){
     var kname = String(G.killer).replace('contact:', '').replace('touchA:', '').replace('touchB:', '').toUpperCase();
+    /* CYCLE 72 (fix 53d): the boss is ALPHA in every other line of the game -
+       ALPHA IS CALLING THEM, ALPHA DOWN - and the card was printing his
+       internal type names instead, so dying to the last fight named a TYRANT
+       the game never introduced. */
+    if (kname === 'TYRANT' || kname === 'BOSS') kname = 'ALPHA';
+    /* CYCLE 76 (fix 53h): the rest of the internal source names, said in the
+       words the game uses for them everywhere else - the spitter's glob is
+       acid spit, a pounce is the leaper, and the slam and the smash are both
+       ALPHA's. */
+    if (kname === 'GLOB') kname = 'SPIT';
+    else if (kname === 'POUNCE') kname = 'LEAPER';
+    else if (kname === 'SMASH' || kname === 'SLAM') kname = 'ALPHA';
     ctx.font = '600 ' + Math.round(9*K) + 'px ' + MONO;
     ctx.fillStyle = 'rgba(255,150,190,0.75)';
     spacedText('KILLED BY  ' + kname, cx, cy0 + 30*K, 1.9*K);
@@ -7880,9 +7968,23 @@ function drawShop(){
     ctx.fillStyle = pal[1];
     ctx.font = '700 ' + Math.round(7.5*K) + 'px ' + MONO;
     ctx.fillText(c.perkName, x + 8*K, y + chgt - 24*K);
-    ctx.fillStyle = 'rgba(170,190,225,0.7)';
-    ctx.font = '500 ' + Math.round(6.5*K) + 'px ' + MONO;
-    ctx.fillText(c.perkText.slice(0, 34), x + 8*K, y + chgt - 14*K);
+    ctx.fillStyle = 'rgba(180,198,232,0.78)';
+    /* CYCLE 66 (fix 52x): the perk text was the smallest type in the game at
+       6.5K, about 4.7px at the scale floor, and it is the line that says what
+       the character actually does. It sits at the same size as the stat row
+       now; the fit below keeps it inside the card. */
+    ctx.font = '500 ' + Math.round(7*K) + 'px ' + MONO;
+    /* CYCLE 65 (fix 52w): the perk line was cut at 34 characters, so GHOST's
+       "twice the invulnerability after a hit" ended at "after a" on the card.
+       It is fitted to the card now, and only shortened - with a marker - when
+       it genuinely does not fit. */
+    var perkTxt = c.perkText;
+    var perkMax = cwid - 16*K;
+    if (ctx.measureText(perkTxt).width > perkMax){
+      while (perkTxt.length > 4 && ctx.measureText(perkTxt + '..').width > perkMax) perkTxt = perkTxt.slice(0, -1);
+      perkTxt += '..';
+    }
+    ctx.fillText(perkTxt, x + 8*K, y + chgt - 14*K);
     /* price / state */
     ctx.textAlign = 'right';
     ctx.font = '800 ' + Math.round(9*K) + 'px ' + MONO;
@@ -8174,13 +8276,23 @@ function drawProfile(){
      be true. */
   var acc = (SAVE.shots || 0) > 0 ? Math.min(100, Math.round(100*(SAVE.hits || 0)/(SAVE.shots || 1))) + '%' : '-';
   var mins = Math.floor((SAVE.secs || 0)/60);
+  /* CYCLE 55 (fix 52m): the endless record was the one number the game saved
+     and never showed him outside an endless run - it appeared on the endless
+     card and in the endless HUD, and nowhere on the screen that holds every
+     other record. A dash, not a zero, when he has never finished a run. */
   var rows = [
     ['BEST RUN', num(SAVE.best)],
+    ['ENDLESS BEST', (SAVE.endlessBest || 0) > 0 ? num(SAVE.endlessBest) : '-'],
     ['COINS  ·  DIAMONDS', num(SAVE.coins) + '  ·  ' + num(SAVE.gems)],
     ['TOTAL KILLS  ·  RUNS', num(SAVE.kills) + '  ·  ' + SAVE.runs],
-    ['ACCURACY  ·  TIME', acc + '  ·  ' + (mins >= 60 ? Math.floor(mins/60) + 'H ' + (mins%60) + 'M' : mins + 'M')]
+    /* CYCLE 69 (fix 53a): under a minute the row read 0M, which looks like the
+       game is not counting at all */
+    ['ACCURACY  ·  TIME', acc + '  ·  ' + (mins >= 60 ? Math.floor(mins/60) + 'H ' + (mins%60) + 'M'
+                                                   : (mins < 1 && (SAVE.secs || 0) > 0 ? Math.round(SAVE.secs) + 'S' : mins + 'M'))]
   ];
-  var y0 = H*0.415, step = 27*K;
+  /* five rows now, so the block starts a little higher and sits a little
+     tighter to stay clear of the level grid on the smallest phone */
+  var y0 = H*0.398, step = 20.5*K;
   for (var i = 0; i < rows.length; i++){
     var y = y0 + i*step;
     ctx.textAlign = 'left';
@@ -8201,7 +8313,9 @@ function drawProfile(){
   ctx.textBaseline = 'middle';
   ctx.font = '600 ' + Math.round(8.5*K) + 'px ' + MONO;
   ctx.fillStyle = 'rgba(158,182,226,0.74)';
-  spacedText('PLAY ANY LEVEL YOU HAVE REACHED', W/2, H*0.545, 1.6*K);
+  /* CYCLE 70 (fix 53b): the amber ring on a boss level was a colour with no
+     explanation; the line above the grid says what it means */
+  spacedText('PLAY ANY LEVEL YOU HAVE REACHED  ·  AMBER RING = BOSS', W/2, H*0.545, 1.6*K);
   drawButtons();
   /* CYCLE 163 (fix 52g): the grid knew which levels he had reached and nothing
      about how he had done on them, though every level's own best has been
@@ -8228,6 +8342,21 @@ function drawProfile(){
       ctx.arc(gb.x + gb.w/2, gb.y + gb.h - 5*K, 1.8*K, 0, Math.PI*2);
       ctx.fill();
     }
+  }
+  /* CYCLE 61 (fix 52s): the grid lets him drop into any level he has reached
+     and said nothing about which of them end in a boss fight, so choosing a
+     level to practise was guesswork. Levels 5, 10, 15 and 20 carry an amber
+     ring, on the tiles he can actually play. */
+  var progB = SAVE.progress || 1;
+  for (gi = 0; gi < gBtns.length; gi++){
+    gb = gBtns[gi];
+    if (String(gb.id).indexOf('lv') !== 0) continue;
+    glv = parseInt(String(gb.id).slice(2), 10);
+    if (!glv || glv > progB || !levelDef(glv).boss) continue;
+    ctx.strokeStyle = 'rgba(255,179,71,0.85)';
+    ctx.lineWidth = 1.4;
+    rr(gb.x + 0.5, gb.y + 0.5, gb.w - 1, gb.h - 1, 10*K);
+    ctx.stroke();
   }
 }
 
@@ -8465,6 +8594,7 @@ function draw(){
   else if (G.state === 'win') drawWin();
   else if (G.state === 'endlessover') drawEndlessOver();
   else if (G.state === 'over') drawOver();
+  drawToast();
 }
 
 /* =====================  input  ===================== */
@@ -8569,7 +8699,18 @@ window.addEventListener('keydown', function(e){
   else if (k === 'd' || k === 'D' || k === 'ArrowRight'){ G.in.keys.right = true; e.preventDefault(); }
   else if (k === 'w' || k === 'W' || k === 'ArrowUp' || k === ' '){ G.in.keys.up = true; e.preventDefault(); }
   else if (k === 'r' || k === 'R'){ if (G.state === 'play' && G.player) startReload(G.player); }
-  else if (k === 'Escape' || k === 'p' || k === 'P'){
+  else if (k === 'Escape'){
+    /* CYCLE 57 (fix 52o): the four menu screens could only be left with the
+       mouse - Escape is the key a player reaches for and it did nothing there,
+       and it did not close the save-code overlay either. It closes the overlay
+       first when that is open, then leaves the screen the way BACK does. */
+    if (G.codeOpen) closeCodeBox();
+    else if (G.state === 'play') doButton('pause');
+    else if (G.state === 'pause') doButton('resume');
+    else if (G.state === 'settings' || G.state === 'shop' || G.state === 'arsenal' || G.state === 'profile') doButton('back');
+    e.preventDefault();
+  }
+  else if (k === 'p' || k === 'P'){
     if (G.state === 'play') doButton('pause');
     else if (G.state === 'pause') doButton('resume');
     e.preventDefault();
@@ -8578,7 +8719,18 @@ window.addEventListener('keydown', function(e){
     audioInit();
     if (G.state === 'title') startGame(SAVE.progress > 1 ? SAVE.progress : 1);
     else if (G.state === 'pause') doButton('resume');
-    else if (G.state === 'over' && G.deadT > 0.4) startGame(SAVE.progress > 1 ? SAVE.progress : 1);
+    /* CYCLE 53 (fix 52k): Enter retried the saved progress instead of the level
+       he died on. Replaying level 2 from the profile's level grid while the save
+       sits on 9, then dying, sent a keyboard player to level 9 while the card
+       read RETRY LEVEL 2. Enter now takes the card's own path, and waits for the
+       card to be up, the same way a tap does. */
+    else if (G.state === 'over' && overCardReady()) startGame(G.wave || 1);
+    /* CYCLE 54 (fix 52l): the two end cards had no keyboard path at all, so a
+       laptop player who finished level 20, or ran out in endless, had to reach
+       for the mouse to leave the card. Enter now presses the card's own primary
+       button, whatever that button is, so the two can never drift apart. */
+    else if (G.state === 'win') doButton('restart');
+    else if (G.state === 'endlessover') doButton('endless');
   }
 });
 window.addEventListener('keyup', function(e){
@@ -8592,6 +8744,7 @@ window.addEventListener('keyup', function(e){
 function setupShot(){
   if (SHOT === 'profile'){
     SAVE.bestLevel = 6; SAVE.best = 6240; SAVE.coins = 186; SAVE.gems = 7; SAVE.kills = 214; SAVE.runs = 9;
+    SAVE.endlessBest = 3180; SAVE.progress = 9;
     G.state = 'profile';
     return;
   }
@@ -8745,7 +8898,7 @@ function setupShot(){
     G.shake = 0; G.hurtFlash = 0; G.anim = 0.8;
     return;
   }
-  if (SHOT === 'pause' || SHOT === 'settings'){
+  if (SHOT === 'pause' || SHOT === 'settings' || SHOT === 'endlesspause'){
     startGame();
     AC = null;
     G.wave = 4; G.score = 2680; G.kills = 41;
@@ -8755,6 +8908,7 @@ function setupShot(){
     G.pickups.push({ x:W*0.50, y:groundUnder(W*0.50, G.groundY), weapon:'shotgun', t:0, life:18 });
     G.player.hp = 74; G.player.fuel = 71;
     if (SHOT === 'pause') G.state = 'pause';
+    else if (SHOT === 'endlesspause'){ G.mode = 'endless'; G.endlessT = 62.4; G.state = 'pause'; }
     else G.state = 'settings';
     return;
   }
